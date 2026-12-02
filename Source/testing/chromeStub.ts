@@ -51,7 +51,7 @@ export function installChromeStub(): ChromeStub {
             },
         },
         declarativeNetRequest: {
-            ResourceType: { XMLHTTPREQUEST: 'xmlhttprequest' },
+            ResourceType: { XMLHTTPREQUEST: 'xmlhttprequest', WEBSOCKET: 'websocket' },
             RuleActionType: { MODIFY_HEADERS: 'modifyHeaders' },
             HeaderOperation: { SET: 'set' },
         },
