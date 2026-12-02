@@ -28,7 +28,12 @@ function getHost(url: string): string | null {
 }
 
 export function buildCondition(settings: ExtensionSettings): chrome.declarativeNetRequest.RuleCondition | null {
-    const resourceTypes = [chrome.declarativeNetRequest.ResourceType.XMLHTTPREQUEST];
+    // WebSocket covers the handshake of an observable-query transport that runs over a socket (Arc's WebSocket hub).
+    // Without it the socket is opened anonymously and every live query on the page is refused.
+    const resourceTypes = [
+        chrome.declarativeNetRequest.ResourceType.XMLHTTPREQUEST,
+        chrome.declarativeNetRequest.ResourceType.WEBSOCKET,
+    ];
 
     const initiatorHost = settings.arcPageOrigin ? getHost(settings.arcPageOrigin) : null;
     if (initiatorHost) {

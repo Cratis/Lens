@@ -30,6 +30,11 @@ describe('when a user and a tenant are selected against an arc host', () => {
         rules.every(_ => _.condition.urlFilter === '||arc.example.com:5000').should.equal(true);
     });
 
+    // An observable query over a WebSocket authenticates once, on the handshake.
+    it('should apply to xhr and websocket handshakes', () => {
+        rules.every(_ => (_.condition.resourceTypes ?? []).join(',') === 'xmlhttprequest,websocket').should.equal(true);
+    });
+
     it('should carry the selected user identity', () => {
         headerValue(rules[0], 'X-MS-CLIENT-PRINCIPAL-ID')!.should.equal('user-1');
         headerValue(rules[0], 'X-MS-CLIENT-PRINCIPAL-NAME')!.should.equal('ada@example.com');
@@ -65,6 +70,10 @@ describe('when a page origin is known', () => {
     // itself makes, rather than to anything anyone sends to that host.
     it('should scope the rule to requests initiated by the page', () => {
         rules[0].condition.initiatorDomains!.should.deep.equal(['localhost']);
+    });
+
+    it('should apply to websocket handshakes the page opens', () => {
+        rules[0].condition.resourceTypes!.should.include('websocket');
     });
 });
 
