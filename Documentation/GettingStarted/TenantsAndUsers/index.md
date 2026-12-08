@@ -22,6 +22,8 @@ Lens requires a `MicrosoftIdentity` object in each discovered user. A JVM user r
 
 When you open the Lens popup on a page it recognizes as an Arc application, Lens fetches `/.cratis/users` and `/.cratis/tenants` and merges the results with entries you have added locally. Discovered entries carry an `Arc` badge. Locally added `Custom` entries survive backend roster refreshes, including a failed fetch or an empty response.
 
+The backend also says which header selects the tenant and which extra headers to send; see [Headers](../Headers/index.md).
+
 ## Switching context
 
 Before switching, check that your development host explicitly supports Lens's unsigned identity headers. C# Arc requires the `Cratis:Arc:TrustForwardedIdentityHeaders` opt-in. The JVM platform-identity bridge is also opt-in and denies ingress until the host supplies a trust policy. Lens cannot turn these headers into credentials. Do not weaken production authentication or trust arbitrary browser-supplied identity headers on an exposed host.

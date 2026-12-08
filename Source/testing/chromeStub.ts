@@ -98,6 +98,8 @@ export function settingsWith(overrides: Partial<ExtensionSettings> = {}): Extens
         activeUserId: '',
         activeTenantId: '',
         tenantHeaderName: 'x-cratis-tenant-id',
+        headers: [],
+        replaceIdentityHeaders: false,
         arcBaseUrl: 'http://localhost:5000',
         arcPageOrigin: '',
         ...overrides,

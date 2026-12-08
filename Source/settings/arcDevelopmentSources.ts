@@ -1,9 +1,21 @@
 import { JsonSchema } from '../arc/introspection';
-import { Claim, ExtensionSettings, Tenant, UserProfile } from '../shared/types';
+import { Claim, ExtensionSettings, HeaderEntry, Tenant, UserProfile } from '../shared/types';
 
 const USERS_ENDPOINT = '/.cratis/users';
 const TENANTS_ENDPOINT = '/.cratis/tenants';
 const IDENTITY_DETAILS_SCHEMA_ENDPOINT = '/.cratis/identity-details/schema';
+const CONTEXT_ENDPOINT = '/.cratis/context';
+
+/**
+ * How the backend wants the selected tenant and user presented, from `GET /.cratis/context`:
+ * the header that selects the tenant (`null` when the tenant is not selected by a header), whether the backend's own
+ * `headers` replace the Microsoft identity headers, and the headers it asks Lens to add, each with a default value.
+ */
+export interface ArcContext {
+    tenantHeader: string | null;
+    replaceIdentityHeaders: boolean;
+    headers: { name: string; value: string; description: string }[];
+}
 
 // A fetch that rejected and a host that genuinely has no users both produce an empty list, and the merge
 // has to tell them apart: the first must keep what it already had, the second must clear it. Carrying the
@@ -12,8 +24,11 @@ export interface ArcDevelopmentSources {
     users: UserProfile[];
     tenants: Tenant[];
     identityDetailsSchema?: JsonSchema;
+    /** The backend's context descriptor, or `undefined` when the backend has none (an older Arc). */
+    context?: ArcContext;
     usersFailed: boolean;
     tenantsFailed: boolean;
+    contextFailed: boolean;
 }
 
 export interface ArcUserSources {
@@ -264,12 +279,56 @@ async function fetchIdentityDetailsSchema(baseUrl: string, options: ArcSourceReq
     return payload as JsonSchema;
 }
 
+function mapContext(payload: unknown): ArcContext | undefined {
+    if (!isObject(payload)) {
+        return undefined;
+    }
+
+    const tenantHeader = getCaseInsensitiveProperty<unknown>(payload, 'tenantHeader');
+    const headers = getCaseInsensitiveProperty<unknown>(payload, 'headers');
+
+    return {
+        tenantHeader: typeof tenantHeader === 'string' && tenantHeader.trim().length > 0 ? tenantHeader.trim() : null,
+        replaceIdentityHeaders: getCaseInsensitiveProperty(payload, 'replaceIdentityHeaders') === true,
+        headers: Array.isArray(headers)
+            ? headers
+                .filter(isObject)
+                .map(_ => ({
+                    name: String(getCaseInsensitiveProperty(_, 'name') ?? '').trim(),
+                    value: String(getCaseInsensitiveProperty(_, 'value') ?? ''),
+                    description: String(getCaseInsensitiveProperty(_, 'description') ?? ''),
+                }))
+                .filter(_ => _.name.length > 0)
+            : [],
+    };
+}
+
+async function fetchContext(baseUrl: string, options: ArcSourceRequestOptions = {}): Promise<ArcContext | undefined> {
+    let response: Response;
+    try {
+        response = await fetchJson(baseUrl, CONTEXT_ENDPOINT, options);
+    } catch (error) {
+        throw new Error(`Context request failed for ${baseUrl}: ${toReasonDetails(error).message ?? String(error)}`);
+    }
+
+    if (response.status === 404) {
+        return undefined;
+    }
+    if (!response.ok) {
+        await throwForUnexpectedResponse(response, baseUrl, 'Context endpoint');
+    }
+
+    return mapContext(await response.json() as unknown);
+}
+
 export async function fetchArcDevelopmentSources(baseUrl: string, options: ArcSourceRequestOptions = {}): Promise<ArcDevelopmentSources> {
-    const [usersResult, tenantsResult, schemaResult] = await Promise.allSettled([
+    const [usersResult, tenantsResult, schemaResult, contextResult] = await Promise.allSettled([
         fetchUsers(baseUrl, options),
         fetchTenants(baseUrl, options),
         fetchIdentityDetailsSchema(baseUrl, options),
+        fetchContext(baseUrl, options),
     ]);
+
 
     if (usersResult.status === 'rejected') {
         console.warn('[Lens][ArcSources] Users fetch failed', { baseUrl, reason: toReasonDetails(usersResult.reason) });
@@ -280,6 +339,9 @@ export async function fetchArcDevelopmentSources(baseUrl: string, options: ArcSo
     if (schemaResult.status === 'rejected') {
         console.warn('[Lens][ArcSources] Identity schema fetch failed', { baseUrl, reason: toReasonDetails(schemaResult.reason) });
     }
+    if (contextResult.status === 'rejected') {
+        console.warn('[Lens][ArcSources] Context fetch failed', { baseUrl, reason: toReasonDetails(contextResult.reason) });
+    }
 
     const users = usersResult.status === 'fulfilled' ? usersResult.value : [];
     const tenants = tenantsResult.status === 'fulfilled' ? tenantsResult.value : [];
@@ -289,8 +351,10 @@ export async function fetchArcDevelopmentSources(baseUrl: string, options: ArcSo
         users,
         tenants,
         identityDetailsSchema,
+        context: contextResult.status === 'fulfilled' ? contextResult.value : undefined,
         usersFailed: usersResult.status === 'rejected',
         tenantsFailed: tenantsResult.status === 'rejected',
+        contextFailed: contextResult.status === 'rejected',
     };
 }
 
@@ -343,12 +407,46 @@ function resolveActiveId(entries: Sourced[], activeId: string): string {
     return entries.some(_ => _.id === activeId) ? activeId : (entries[0]?.id ?? '');
 }
 
+// The backend's headers replace the previous arc-sourced ones, with the developer's overrides kept: an entry whose value
+// differed from its default is still overridden after a refresh. A failed fetch keeps what was there; a backend
+// without a context descriptor (an older Arc) clears the arc-sourced headers and leaves the tenant header as it was.
+function mergeContext(settings: ExtensionSettings, sources: ArcDevelopmentSources): Pick<ExtensionSettings, 'headers' | 'tenantHeaderName' | 'replaceIdentityHeaders'> {
+    if (sources.contextFailed) {
+        return { headers: settings.headers, tenantHeaderName: settings.tenantHeaderName, replaceIdentityHeaders: settings.replaceIdentityHeaders };
+    }
+
+    const custom = settings.headers.filter(_ => _.source !== 'arc');
+    if (!sources.context) {
+        return { headers: custom, tenantHeaderName: settings.tenantHeaderName, replaceIdentityHeaders: false };
+    }
+
+    const arc: HeaderEntry[] = sources.context.headers.map(fetched => {
+        const previous = settings.headers.find(_ => _.source === 'arc' && _.name.toLowerCase() === fetched.name.toLowerCase());
+        const overridden = previous !== undefined && previous.defaultValue !== undefined && previous.value !== previous.defaultValue;
+
+        return {
+            name: fetched.name,
+            value: overridden ? previous.value : fetched.value,
+            defaultValue: fetched.value,
+            description: fetched.description,
+            source: 'arc',
+        };
+    });
+
+    return {
+        headers: [...custom, ...arc],
+        tenantHeaderName: sources.context.tenantHeader ?? '',
+        replaceIdentityHeaders: sources.context.replaceIdentityHeaders,
+    };
+}
+
 export function mergeArcSourcedSettings(settings: ExtensionSettings, sources: ArcDevelopmentSources): ExtensionSettings {
     const users = mergeSourced(settings.users, sources.users, sources.usersFailed);
     const tenants = mergeSourced(settings.tenants, sources.tenants, sources.tenantsFailed);
 
     return {
         ...settings,
+        ...mergeContext(settings, sources),
         users,
         tenants,
         activeUserId: resolveActiveId(users, settings.activeUserId),

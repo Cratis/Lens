@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { aTenant, aUser, installChromeStub, settingsWith, uninstallChromeStub } from '../../testing/chromeStub';
-import { buildHeaderRules, RULE_TENANT_HEADER, RULE_USER_HEADERS } from '../headerRules';
+import { buildHeaderRules, RULE_ADDITIONAL_HEADERS, RULE_TENANT_HEADER, RULE_USER_HEADERS } from '../headerRules';
 
 function headerValue(rule: chrome.declarativeNetRequest.Rule, header: string): string | undefined {
     return rule.action.requestHeaders?.find(_ => _.header === header)?.value;
@@ -111,5 +111,32 @@ describe('when the selected user is no longer in the roster', () => {
 
     it('should install no identity rule', () => {
         rules.should.have.lengthOf(0);
+    });
+});
+
+describe('when the backend supplies additional and identity headers', () => {
+    let rules: chrome.declarativeNetRequest.Rule[];
+
+    beforeEach(() => {
+        installChromeStub();
+        rules = buildHeaderRules(settingsWith({
+            arcBaseUrl: 'https://arc.example.com:5000',
+            users: [aUser({ id: 'user-1' })],
+            tenants: [aTenant({ id: 'tenant-1' })],
+            activeUserId: 'user-1',
+            activeTenantId: 'tenant-1',
+            replaceIdentityHeaders: true,
+            headers: [{ name: 'x-client-id', value: '{user.id}', description: '', source: 'arc' }],
+        }));
+    });
+
+    afterEach(() => uninstallChromeStub());
+
+    it('should install a rule for tenancy and one for the additional headers, and none for the Microsoft identity', () => {
+        rules.map(_ => _.id).should.deep.equal([RULE_TENANT_HEADER, RULE_ADDITIONAL_HEADERS]);
+    });
+
+    it('should carry the additional header with its variables filled', () => {
+        headerValue(rules[1], 'x-client-id')!.should.equal('user-1');
     });
 });

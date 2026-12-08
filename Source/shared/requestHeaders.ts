@@ -1,3 +1,4 @@
+import { interpolateHeaderValue } from './headerTemplates';
 import { ExtensionSettings, Tenant, UserProfile } from './types';
 
 export const CLIENT_PRINCIPAL_ID_HEADER = 'X-MS-CLIENT-PRINCIPAL-ID';
@@ -41,6 +42,27 @@ export function buildTenantHeaders(tenant: Tenant, tenantHeaderName: string): Re
     return { [tenantHeaderName]: tenant.id };
 }
 
+/**
+ * The additional headers (from the backend, overridden or not, and the developer's own) with their variables filled
+ * for the active user and tenant. Headers that cannot be filled are left out.
+ */
+export function buildAdditionalHeaders(settings: ExtensionSettings): Record<string, string> {
+    const user = settings.users.find(_ => _.id === settings.activeUserId);
+    const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
+    const context = { user, tenant, clientPrincipal: buildClientPrincipal };
+
+    const headers: Record<string, string> = {};
+    for (const header of settings.headers) {
+        const name = header.name.trim();
+        const value = interpolateHeaderValue(header.value, context);
+        if (name.length > 0 && value !== undefined) {
+            headers[name] = value;
+        }
+    }
+
+    return headers;
+}
+
 export function buildContextRequestHeaders(settings: ExtensionSettings | null): Record<string, string> {
     if (!settings) {
         return {};
@@ -50,7 +72,8 @@ export function buildContextRequestHeaders(settings: ExtensionSettings | null): 
     const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
 
     return {
-        ...(user ? buildIdentityHeaders(user) : {}),
+        ...(user && !settings.replaceIdentityHeaders ? buildIdentityHeaders(user) : {}),
         ...(tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {}),
+        ...buildAdditionalHeaders(settings),
     };
 }

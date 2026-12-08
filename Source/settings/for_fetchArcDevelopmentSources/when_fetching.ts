@@ -60,7 +60,7 @@ describe('when fetching users and tenants from a host', () => {
 
     it('should request each endpoint once without a double slash', () => {
         requests.map(_ => _.url).sort().should.deep.equal([
-            'http://host/.cratis/identity-details/schema', 'http://host/.cratis/tenants', 'http://host/.cratis/users']);
+            'http://host/.cratis/context', 'http://host/.cratis/identity-details/schema', 'http://host/.cratis/tenants', 'http://host/.cratis/users']);
     });
 
     it('should send the headers with the request options', () => {
@@ -233,5 +233,49 @@ describe('when fetching only tenants', () => {
         const result = await fetchArcTenants('http://host');
         result.tenantsFailed.should.be.true;
         result.tenants.should.deep.equal([]);
+    });
+});
+
+describe('when fetching the context descriptor', () => {
+    afterEach(restore);
+
+    it('should read the tenant header, the identity choice and the headers', async () => {
+        silence();
+        install(path => path === '/.cratis/context'
+            ? json({ tenantHeader: ' x-tenant ', replaceIdentityHeaders: true, headers: [{ name: ' x-client-id ', value: '{user.id}', description: 'd' }, { value: 'nameless' }, 'junk'] })
+            : json([]));
+        const result = await fetchArcDevelopmentSources('http://host');
+
+        result.context!.tenantHeader!.should.equal('x-tenant');
+        result.context!.replaceIdentityHeaders.should.equal(true);
+        result.context!.headers.should.deep.equal([{ name: 'x-client-id', value: '{user.id}', description: 'd' }]);
+        result.contextFailed.should.equal(false);
+    });
+
+    it('should read a missing tenant header as none', async () => {
+        silence();
+        install(path => path === '/.cratis/context' ? json({ tenantHeader: null }) : json([]));
+        const result = await fetchArcDevelopmentSources('http://host');
+
+        (result.context!.tenantHeader === null).should.equal(true);
+        result.context!.headers.should.deep.equal([]);
+    });
+
+    it('should have no context from a backend that does not know the route', async () => {
+        silence();
+        install(path => path === '/.cratis/context' ? new Response('', { status: 404 }) : json([]));
+        const result = await fetchArcDevelopmentSources('http://host');
+
+        (result.context === undefined).should.equal(true);
+        result.contextFailed.should.equal(false);
+    });
+
+    it('should report a failed fetch without losing the roster', async () => {
+        silence();
+        install(path => path === '/.cratis/context' ? new Error('down') : json([]));
+        const result = await fetchArcDevelopmentSources('http://host');
+
+        result.contextFailed.should.equal(true);
+        result.usersFailed.should.equal(false);
     });
 });

@@ -26,12 +26,28 @@ export interface Tenant {
     source?: OptionSource;
 }
 
+/**
+ * An extra HTTP header Lens sends to the app. `value` may use variables such as `{user.id}` (see `headerTemplates.ts`).
+ * An entry from the backend (`source: 'arc'`) carries the backend's value as `defaultValue`; the developer may
+ * override `value`, and a refresh keeps the override. A `custom` entry is the developer's own.
+ */
+export interface HeaderEntry {
+    name: string;
+    value: string;
+    defaultValue?: string;
+    description: string;
+    source?: OptionSource;
+}
+
 export interface ExtensionSettings {
     users: UserProfile[];
     tenants: Tenant[];
     activeUserId: string;
     activeTenantId: string;
     tenantHeaderName: string;
+    headers: HeaderEntry[];
+    /** The backend sends its own identity headers (`headers`), so Lens leaves out the Microsoft ones. */
+    replaceIdentityHeaders: boolean;
     arcBaseUrl: string;
     arcPageOrigin: string;
 }
