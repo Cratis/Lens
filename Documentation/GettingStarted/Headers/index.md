@@ -12,7 +12,7 @@ and override what the backend suggests.
 | `X-MS-CLIENT-PRINCIPAL`, `-ID` and `-NAME` | A user is selected, unless the backend replaces them |
 | Each additional header | Its value can be filled for the selected user and tenant |
 
-Headers are added to XHR and WebSocket requests to the app, as before (see the [project README](../../../README.md)).
+Headers are added to XHR and WebSocket requests to the app, and to the navigation to its own pages (the origin of the page you are on), as before (see the [project README](../../../README.md)).
 
 ## What the backend describes: `GET /.cratis/context`
 

@@ -5,6 +5,9 @@ export const RULE_USER_HEADERS = 1;
 export const RULE_TENANT_HEADER = 2;
 export const RULE_ADDITIONAL_HEADERS = 3;
 
+// The same headers for the application's own pages: a rule id plus this offset.
+export const DOCUMENT_RULE_OFFSET = 10;
+
 // Null when no usable Arc host is configured, and the caller then installs no rules at all. Never fall back to
 // a wildcard: host_permissions is <all_urls>, so a '*' filter attaches the impersonation headers to every XHR
 // to every site the user browses. An unconfigured dev tool must do nothing, not broadcast an identity.
@@ -53,6 +56,25 @@ export function buildCondition(settings: ExtensionSettings): chrome.declarativeN
     return { urlFilter, resourceTypes };
 }
 
+// A server-rendered application (Phoenix LiveView, Razor, Blazor Server) is authorised on the request for the page
+// itself, before any script runs, so the navigation needs the selected context as well. It is scoped to the origin
+// of the page the developer is on (or the configured Arc host), never a wildcard, for the same reason as above.
+export function buildDocumentCondition(settings: ExtensionSettings): chrome.declarativeNetRequest.RuleCondition | null {
+    const origin = settings.arcPageOrigin || settings.arcBaseUrl;
+    if (!origin) {
+        return null;
+    }
+
+    try {
+        return {
+            urlFilter: `||${new URL(origin).host}`,
+            resourceTypes: [chrome.declarativeNetRequest.ResourceType.MAIN_FRAME],
+        };
+    } catch {
+        return null;
+    }
+}
+
 function toModifyHeadersRule(
     id: number,
     headers: Record<string, string>,
@@ -82,23 +104,31 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
         return [];
     }
 
+    const documentCondition = buildDocumentCondition(settings);
     const rules: chrome.declarativeNetRequest.Rule[] = [];
+    const documentRules: chrome.declarativeNetRequest.Rule[] = [];
+    const add = (id: number, headers: Record<string, string>) => {
+        rules.push(toModifyHeadersRule(id, headers, condition));
+        if (documentCondition) {
+            documentRules.push(toModifyHeadersRule(id + DOCUMENT_RULE_OFFSET, headers, documentCondition));
+        }
+    };
     const user = settings.users.find(_ => _.id === settings.activeUserId);
     const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
 
     if (user && !settings.replaceIdentityHeaders) {
-        rules.push(toModifyHeadersRule(RULE_USER_HEADERS, buildIdentityHeaders(user), condition));
+        add(RULE_USER_HEADERS, buildIdentityHeaders(user));
     }
 
     const tenantHeaders = tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {};
     if (Object.keys(tenantHeaders).length > 0) {
-        rules.push(toModifyHeadersRule(RULE_TENANT_HEADER, tenantHeaders, condition));
+        add(RULE_TENANT_HEADER, tenantHeaders);
     }
 
     const additionalHeaders = buildAdditionalHeaders(settings);
     if (Object.keys(additionalHeaders).length > 0) {
-        rules.push(toModifyHeadersRule(RULE_ADDITIONAL_HEADERS, additionalHeaders, condition));
+        add(RULE_ADDITIONAL_HEADERS, additionalHeaders);
     }
 
-    return rules;
+    return [...rules, ...documentRules];
 }
