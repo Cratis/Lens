@@ -47,7 +47,7 @@ If Commands or Queries is disabled, return to the application tab and use the po
 
 ## 🧠 How it works — header injection at the boundary
 
-Lens has two request paths. The popup adds selected context headers when it executes a command or performs a query. The background service worker also installs browser rules for matching application XHR/fetch requests, using the detected page host or backend host to scope them. With no usable host scope, it installs no rules:
+Lens has two request paths. The popup adds selected context headers when it executes a command or performs a query. The background service worker also installs browser rules for matching application XHR/fetch and WebSocket requests, using the detected page host or backend host to scope them, and for the navigation to the application's own pages, scoped to the origin of the page, so a server-rendered application (Phoenix LiveView, Razor, Blazor Server) sees the selected context on the request for the page itself. With no usable host scope, it installs no rules:
 
 ```mermaid
 flowchart LR
