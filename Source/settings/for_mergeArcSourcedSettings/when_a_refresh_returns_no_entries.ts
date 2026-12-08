@@ -22,7 +22,7 @@ describe('when a full refresh fails', () => {
     beforeEach(() => {
         merged = mergeArcSourcedSettings(
             aSettingsWithOneOfEach(),
-            { users: [], tenants: [], usersFailed: true, tenantsFailed: true });
+            { users: [], tenants: [], usersFailed: true, tenantsFailed: true, contextFailed: false });
     });
 
     it('should keep the previously fetched users', () => {
@@ -45,7 +45,7 @@ describe('when a full refresh succeeds and the host has nothing', () => {
     beforeEach(() => {
         merged = mergeArcSourcedSettings(
             aSettingsWithOneOfEach(),
-            { users: [], tenants: [], usersFailed: false, tenantsFailed: false });
+            { users: [], tenants: [], usersFailed: false, tenantsFailed: false, contextFailed: false });
     });
 
     it('should clear the arc-sourced users', () => {
@@ -68,7 +68,7 @@ describe('when only the users fetch fails', () => {
     beforeEach(() => {
         merged = mergeArcSourcedSettings(
             aSettingsWithOneOfEach(),
-            { users: [], tenants: [], usersFailed: true, tenantsFailed: false });
+            { users: [], tenants: [], usersFailed: true, tenantsFailed: false, contextFailed: false });
     });
 
     it('should keep the users it could not refresh', () => {
@@ -89,7 +89,7 @@ describe('when a full refresh returns a new roster', () => {
                 users: [aUser(), aUser({ id: 'custom-1', source: 'custom' })],
                 activeUserId: 'user-1',
             }),
-            { users: [aUser({ id: 'user-9' })], tenants: [], usersFailed: false, tenantsFailed: false });
+            { users: [aUser({ id: 'user-9' })], tenants: [], usersFailed: false, tenantsFailed: false, contextFailed: false });
     });
 
     it('should replace the arc-sourced users', () => {

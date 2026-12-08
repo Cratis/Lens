@@ -1,4 +1,4 @@
-import { ExtensionSettings, UserProfile, Tenant } from './types';
+import { ExtensionSettings, HeaderEntry, UserProfile, Tenant } from './types';
 
 export type PopupTab = 'settings' | 'context' | 'commands' | 'queries' | 'availability' | 'observable-query-diagnostics';
 
@@ -27,6 +27,8 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     activeUserId: '',
     activeTenantId: '',
     tenantHeaderName: 'x-cratis-tenant-id',
+    headers: [],
+    replaceIdentityHeaders: false,
     arcBaseUrl: 'http://localhost:5000',
     arcPageOrigin: '',
 };
@@ -73,6 +75,16 @@ function normalizeTenant(tenant: Partial<Tenant>): Tenant {
     };
 }
 
+function normalizeHeader(header: Partial<HeaderEntry>): HeaderEntry {
+    return {
+        name: typeof header.name === 'string' ? header.name : '',
+        value: typeof header.value === 'string' ? header.value : '',
+        defaultValue: typeof header.defaultValue === 'string' ? header.defaultValue : undefined,
+        description: typeof header.description === 'string' ? header.description : '',
+        source: header.source === 'arc' ? 'arc' : 'custom',
+    };
+}
+
 function normalizeSettings(settings: Partial<ExtensionSettings>): ExtensionSettings {
     return {
         ...DEFAULT_SETTINGS,
@@ -83,6 +95,10 @@ function normalizeSettings(settings: Partial<ExtensionSettings>): ExtensionSetti
         tenants: Array.isArray(settings.tenants)
             ? settings.tenants.map(_ => normalizeTenant(_ as Partial<Tenant>))
             : DEFAULT_SETTINGS.tenants,
+        headers: Array.isArray(settings.headers)
+            ? settings.headers.map(_ => normalizeHeader(_ as Partial<HeaderEntry>)).filter(_ => _.name.length > 0)
+            : DEFAULT_SETTINGS.headers,
+        replaceIdentityHeaders: settings.replaceIdentityHeaders === true,
     };
 }
 

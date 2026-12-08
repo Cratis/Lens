@@ -72,6 +72,7 @@ Changing the active user or tenant removes the Arc `.cratis-identity` cookie on 
 | --- | --- |
 | **🏢 Tenant Selector** | Select the tenant header value for matching requests |
 | **👤 User Selector** | Select the identity and claims to send with requests |
+| **🧾 Additional Headers** | Headers the backend asks for (with defaults and `{user.id}`-style variables) plus your own, stored locally and overridable; the backend also names the tenant header |
 | **🔌 Arc Development Sources** | Refresh user and tenant lists from the detected backend |
 | **🧪 Command Explorer** | Execute commands; payload fields appear when Lens finds a schema |
 | **🧪 Query Explorer** | Run queries and inspect the payloads that come back |

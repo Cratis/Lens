@@ -1,8 +1,9 @@
-import { buildIdentityHeaders, buildTenantHeaders } from '../shared/requestHeaders';
+import { buildAdditionalHeaders, buildIdentityHeaders, buildTenantHeaders } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 
 export const RULE_USER_HEADERS = 1;
 export const RULE_TENANT_HEADER = 2;
+export const RULE_ADDITIONAL_HEADERS = 3;
 
 // Null when no usable Arc host is configured, and the caller then installs no rules at all. Never fall back to
 // a wildcard: host_permissions is <all_urls>, so a '*' filter attaches the impersonation headers to every XHR
@@ -85,13 +86,18 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
     const user = settings.users.find(_ => _.id === settings.activeUserId);
     const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
 
-    if (user) {
+    if (user && !settings.replaceIdentityHeaders) {
         rules.push(toModifyHeadersRule(RULE_USER_HEADERS, buildIdentityHeaders(user), condition));
     }
 
     const tenantHeaders = tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {};
     if (Object.keys(tenantHeaders).length > 0) {
         rules.push(toModifyHeadersRule(RULE_TENANT_HEADER, tenantHeaders, condition));
+    }
+
+    const additionalHeaders = buildAdditionalHeaders(settings);
+    if (Object.keys(additionalHeaders).length > 0) {
+        rules.push(toModifyHeadersRule(RULE_ADDITIONAL_HEADERS, additionalHeaders, condition));
     }
 
     return rules;

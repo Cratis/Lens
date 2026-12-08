@@ -1,6 +1,7 @@
 import { TabPanel, TabView } from 'primereact/tabview';
 import { JsonSchema } from '../arc/introspection';
 import { ExtensionSettings } from '../shared/types';
+import { HeaderList } from './HeaderList';
 import { TenantList } from './TenantList';
 import { UserList } from './UserList';
 
@@ -47,6 +48,9 @@ export function SettingsView({
                             onRefreshTenants={onRefreshTenants}
                             isRefreshingTenants={isRefreshingTenants}
                         />
+                    </TabPanel>
+                    <TabPanel header="Headers">
+                        <HeaderList settings={settings} onChange={onChange} />
                     </TabPanel>
                 </TabView>
             </section>

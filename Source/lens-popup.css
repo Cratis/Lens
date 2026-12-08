@@ -1029,3 +1029,16 @@ p {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Courier New', monospace;
     color: var(--text-color-secondary);
 }
+
+.header-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.header-entry .header-value {
+    width: 100%;
+    font-family: monospace;
+}
