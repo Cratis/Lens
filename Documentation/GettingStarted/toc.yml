@@ -7,6 +7,8 @@
       href: TenantsAndUsers/toc.yml
     - name: Headers
       href: Headers/toc.yml
+    - name: Rehearsals and Availability
+      href: Rehearsals/toc.yml
     - name: Build and Side Load in Chrome
       href: BuildAndSideLoadInChrome/toc.yml
     - name: Publishing Setup

@@ -11,6 +11,11 @@ and override what the backend suggests.
 | The tenant header (`x-cratis-tenant-id` unless the backend names another) | A tenant is selected |
 | `X-MS-CLIENT-PRINCIPAL`, `-ID` and `-NAME` | A user is selected, unless the backend replaces them |
 | Each additional header | Its value can be filled for the selected user and tenant |
+| `x-cratis-rehearsal` | A rehearsal is selected on a host reached directly (see [Rehearsals and Availability](../Rehearsals/index.md)) |
+| `x-cratis-availability-overrides` | Availability is overridden on a host reached directly, as the v1 bitset |
+
+Behind AuthProxy, Lens sends none of these: AuthProxy strips them, along with the identity headers, and writes the
+rehearsal and overrides itself from what you selected through it.
 
 Headers are added to XHR and WebSocket requests to the app, and to the navigation to its own pages (the origin of the page you are on), as before (see the [project README](../../../README.md)).
 
