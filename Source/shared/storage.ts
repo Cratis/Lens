@@ -1,4 +1,4 @@
-import { ExtensionSettings, HeaderEntry, UserProfile, Tenant } from './types';
+import { DirectSelection, ExtensionSettings, HeaderEntry, UserProfile, Tenant } from './types';
 
 export type PopupTab = 'settings' | 'context' | 'commands' | 'queries' | 'availability' | 'observable-query-diagnostics';
 
@@ -31,6 +31,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
     replaceIdentityHeaders: false,
     arcBaseUrl: 'http://localhost:5000',
     arcPageOrigin: '',
+    directSelections: {},
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -85,6 +86,19 @@ function normalizeHeader(header: Partial<HeaderEntry>): HeaderEntry {
     };
 }
 
+function normalizeDirectSelections(value: unknown): Record<string, DirectSelection> {
+    if (!isObject(value)) {
+        return {};
+    }
+
+    return Object.fromEntries(Object.entries(value)
+        .filter((entry): entry is [string, Record<string, unknown>] => isObject(entry[1]))
+        .map(([origin, selection]) => [origin, {
+            rehearsal: typeof selection.rehearsal === 'string' ? selection.rehearsal : '',
+            availabilityOverrides: typeof selection.availabilityOverrides === 'string' ? selection.availabilityOverrides : '',
+        }]));
+}
+
 function normalizeSettings(settings: Partial<ExtensionSettings>): ExtensionSettings {
     return {
         ...DEFAULT_SETTINGS,
@@ -99,6 +113,7 @@ function normalizeSettings(settings: Partial<ExtensionSettings>): ExtensionSetti
             ? settings.headers.map(_ => normalizeHeader(_ as Partial<HeaderEntry>)).filter(_ => _.name.length > 0)
             : DEFAULT_SETTINGS.headers,
         replaceIdentityHeaders: settings.replaceIdentityHeaders === true,
+        directSelections: normalizeDirectSelections(settings.directSelections),
     };
 }
 

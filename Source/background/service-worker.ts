@@ -1,4 +1,5 @@
 import { clearIdentityCookies } from '../shared/identity-cache';
+import { getDirectSelection, selectionOrigin } from '../shared/requestHeaders';
 import { getSettings, SETTINGS_KEY } from '../shared/storage';
 import { ExtensionSettings } from '../shared/types';
 import { buildHeaderRules } from './headerRules';
@@ -31,6 +32,16 @@ function didGlobalSelectionChange(previous: ExtensionSettings | undefined, next:
         previous.activeTenantId !== next.activeTenantId;
 }
 
+// A rehearsal chosen for the same application. Moving to another application changes the selection in effect too, but
+// that is not a switch, and must not reload anything.
+function didRehearsalChange(previous: ExtensionSettings | undefined, next: ExtensionSettings | undefined): boolean {
+    if (!previous || !next || selectionOrigin(previous) !== selectionOrigin(next)) {
+        return false;
+    }
+
+    return getDirectSelection(previous).rehearsal !== getDirectSelection(next).rehearsal;
+}
+
 function getOrigin(value: string | undefined): string | null {
     if (!value) {
         return null;
@@ -57,8 +68,10 @@ async function reloadTab(tabId: number): Promise<void> {
 // Headers alone do not change who you are once Arc has issued a session cookie: the app keeps presenting the
 // identity it was first given. Dropping the cookie and reloading the matching tabs is what actually makes the
 // newly selected user or tenant take effect.
+// A rehearsal is data and configuration, not identity: the page reloads into it, but the identity cookie stays.
 async function invalidateGlobalContext(previous: ExtensionSettings | undefined, next: ExtensionSettings | undefined): Promise<void> {
-    if (!didGlobalSelectionChange(previous, next) || !next) {
+    const identityChanged = didGlobalSelectionChange(previous, next);
+    if ((!identityChanged && !didRehearsalChange(previous, next)) || !next) {
         return;
     }
 
@@ -67,10 +80,12 @@ async function invalidateGlobalContext(previous: ExtensionSettings | undefined, 
         getOrigin(next.arcBaseUrl),
     ].filter((_): _ is string => _ !== null);
 
-    await clearIdentityCookies({
-        arcBaseUrl: next.arcBaseUrl,
-        arcPageOrigin: next.arcPageOrigin,
-    });
+    if (identityChanged) {
+        await clearIdentityCookies({
+            arcBaseUrl: next.arcBaseUrl,
+            arcPageOrigin: next.arcPageOrigin,
+        });
+    }
 
     const tabs = await chrome.tabs.query({});
     await Promise.all(tabs.map(async tab => {

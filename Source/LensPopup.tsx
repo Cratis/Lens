@@ -14,6 +14,7 @@ import {
 } from './shared/storage';
 import { persistSettings } from './shared/settingsPersistence';
 import { ArcContextSnapshot, captureArcContextForActiveTab, getArcContextSnapshot, saveArcContextSnapshot } from './shared/arc-context';
+import { ArcConnection, connectToArc } from './shared/arcConnection';
 import { SettingsView } from './settings/SettingsView';
 import { ContextView } from './context/ContextView';
 import { CommandsView } from './commands/CommandsView';
@@ -118,7 +119,35 @@ export function LensPopup() {
     const [identityDetailsSchema, setIdentityDetailsSchema] = useState<JsonSchema | undefined>(undefined);
     const [settingsUsersRefreshing, setSettingsUsersRefreshing] = useState(false);
     const [settingsTenantsRefreshing, setSettingsTenantsRefreshing] = useState(false);
+    const [connection, setConnection] = useState<ArcConnection | null>(null);
     const hasArcContext = arcContext?.isArcApplication === true;
+
+    // What the host lets this browser switch, asked again whenever the selection changes: a rehearsal or the user
+    // changes what the application reports.
+    useEffect(() => {
+        if (!arcContext || !settings) {
+            setConnection(null);
+            return;
+        }
+
+        let cancelled = false;
+        connectToArc(arcContext, settings)
+            .then(connected => {
+                if (!cancelled) {
+                    setConnection(connected);
+                }
+            })
+            .catch(error => {
+                console.error('[Lens][Switching] Could not find out what the host lets this browser switch', error);
+                if (!cancelled) {
+                    setConnection(null);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [arcContext, settings]);
 
     const mergeAndPersistArcSources = async (snapshot: ArcContextSnapshot, currentSettings: ExtensionSettings): Promise<ExtensionSettings> => {
         if (!snapshot.isArcApplication || !snapshot.baseUrl) {
@@ -397,7 +426,7 @@ export function LensPopup() {
                     )}
 
                     {resolvedActiveTab === 'context' && (
-                        <ContextView settings={settings} onChange={handleChange} />
+                        <ContextView settings={settings} onChange={handleChange} connection={connection} />
                     )}
 
                     {resolvedActiveTab === 'commands' && hasArcContext && (
@@ -435,7 +464,7 @@ export function LensPopup() {
                     )}
 
                     {resolvedActiveTab === 'availability' && hasArcContext && (
-                        <AvailabilityView arcBaseUrl={arcBaseUrl} settings={settings} />
+                        <AvailabilityView connection={connection} settings={settings} onChange={handleChange} />
                     )}
 
                     {resolvedActiveTab === 'observable-query-diagnostics' && (

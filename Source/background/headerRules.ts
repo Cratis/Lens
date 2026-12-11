@@ -1,9 +1,10 @@
-import { buildAdditionalHeaders, buildIdentityHeaders, buildTenantHeaders } from '../shared/requestHeaders';
+import { buildAdditionalHeaders, buildIdentityHeaders, buildRehearsalHeaders, buildTenantHeaders } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 
 export const RULE_USER_HEADERS = 1;
 export const RULE_TENANT_HEADER = 2;
 export const RULE_ADDITIONAL_HEADERS = 3;
+export const RULE_REHEARSAL_HEADERS = 4;
 
 // The same headers for the application's own pages: a rule id plus this offset.
 export const DOCUMENT_RULE_OFFSET = 10;
@@ -128,6 +129,11 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
     const additionalHeaders = buildAdditionalHeaders(settings);
     if (Object.keys(additionalHeaders).length > 0) {
         add(RULE_ADDITIONAL_HEADERS, additionalHeaders);
+    }
+
+    const rehearsalHeaders = buildRehearsalHeaders(settings);
+    if (Object.keys(rehearsalHeaders).length > 0) {
+        add(RULE_REHEARSAL_HEADERS, rehearsalHeaders);
     }
 
     return [...rules, ...documentRules];
