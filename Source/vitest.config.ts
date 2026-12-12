@@ -6,6 +6,7 @@ export default defineConfig({
         globals: false,
         setupFiles: ['./vitest.setup.ts'],
         include: ['**/for_*/**/*.ts', '**/for_*/**/*.tsx'],
-        exclude: ['node_modules/**', 'dist/**'],
+        // A given holds the setup several specs share, not specs of its own.
+        exclude: ['node_modules/**', 'dist/**', '**/given/**'],
     },
 });

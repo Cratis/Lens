@@ -420,6 +420,14 @@ p {
     font-size: 0.875rem;
 }
 
+.context-reason {
+    display: block;
+    color: var(--text-color-secondary);
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
 .option-list {
     display: flex;
     flex-direction: column;

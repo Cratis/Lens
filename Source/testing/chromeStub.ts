@@ -13,6 +13,12 @@ export interface ChromeStub {
 
     removedCookies: { url: string; name: string }[];
     cookiesByUrl: Record<string, chrome.cookies.Cookie[]>;
+
+    /** What chrome.tabs.query answers. */
+    tabs: chrome.tabs.Tab[];
+    reloadedTabs: number[];
+    /** The tab each injected script ran in. The script itself runs here, against the global fetch. */
+    scriptedTabs: number[];
 }
 
 export function installChromeStub(): ChromeStub {
@@ -22,6 +28,9 @@ export function installChromeStub(): ChromeStub {
         localWriteFailure: null,
         removedCookies: [],
         cookiesByUrl: {},
+        tabs: [],
+        reloadedTabs: [],
+        scriptedTabs: [],
     };
 
     const readArea = (store: Record<string, unknown>) => (key: string) =>
@@ -48,6 +57,19 @@ export function installChromeStub(): ChromeStub {
             remove: ({ url, name }: { url: string; name: string }) => {
                 stub.removedCookies.push({ url, name });
                 return Promise.resolve(null);
+            },
+        },
+        tabs: {
+            query: () => Promise.resolve(stub.tabs),
+            reload: (tabId: number) => {
+                stub.reloadedTabs.push(tabId);
+                return Promise.resolve();
+            },
+        },
+        scripting: {
+            executeScript: async ({ target, func, args }: { target: { tabId: number }; func: (...values: unknown[]) => unknown; args?: unknown[] }) => {
+                stub.scriptedTabs.push(target.tabId);
+                return [{ result: await func(...(args ?? [])) }];
             },
         },
         declarativeNetRequest: {
@@ -102,6 +124,7 @@ export function settingsWith(overrides: Partial<ExtensionSettings> = {}): Extens
         replaceIdentityHeaders: false,
         arcBaseUrl: 'http://localhost:5000',
         arcPageOrigin: '',
+        directSelections: {},
         ...overrides,
     };
 }

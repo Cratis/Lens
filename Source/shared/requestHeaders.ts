@@ -1,5 +1,6 @@
+import { AVAILABILITY_OVERRIDES_HEADER, isRehearsalName, REHEARSAL_HEADER } from '../arc/rehearsals';
 import { interpolateHeaderValue } from './headerTemplates';
-import { ExtensionSettings, Tenant, UserProfile } from './types';
+import { DirectSelection, ExtensionSettings, Tenant, UserProfile } from './types';
 
 export const CLIENT_PRINCIPAL_ID_HEADER = 'X-MS-CLIENT-PRINCIPAL-ID';
 export const CLIENT_PRINCIPAL_NAME_HEADER = 'X-MS-CLIENT-PRINCIPAL-NAME';
@@ -63,6 +64,57 @@ export function buildAdditionalHeaders(settings: ExtensionSettings): Record<stri
     return headers;
 }
 
+function originOf(value: string): string | null {
+    try {
+        return value ? new URL(value).origin : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The origin a direct selection is kept for: the page the developer is on, or the Arc host when no page is known.
+ * It is the same scope the browser rules use, so the selection follows the rules.
+ */
+export function selectionOrigin(settings: ExtensionSettings): string | null {
+    return originOf(settings.arcPageOrigin) ?? originOf(settings.arcBaseUrl);
+}
+
+export function getDirectSelection(settings: ExtensionSettings): DirectSelection {
+    const origin = selectionOrigin(settings);
+    // Settings written by an earlier Lens carry no selections at all.
+    return (origin && settings.directSelections?.[origin]) || { rehearsal: '', availabilityOverrides: '' };
+}
+
+export function withDirectSelection(settings: ExtensionSettings, change: Partial<DirectSelection>): ExtensionSettings {
+    const origin = selectionOrigin(settings);
+    if (!origin) {
+        return settings;
+    }
+
+    const next = { ...getDirectSelection(settings), ...change };
+    const directSelections = { ...settings.directSelections };
+    if (next.rehearsal.length === 0 && next.availabilityOverrides.length === 0) {
+        delete directSelections[origin];
+    } else {
+        directSelections[origin] = next;
+    }
+
+    return { ...settings, directSelections };
+}
+
+/**
+ * The rehearsal and availability overrides selected for the current origin. They are only ever honored by a host
+ * reached directly in Development; AuthProxy strips both and writes its own.
+ */
+export function buildRehearsalHeaders(settings: ExtensionSettings): Record<string, string> {
+    const selection = getDirectSelection(settings);
+    return {
+        ...(isRehearsalName(selection.rehearsal) ? { [REHEARSAL_HEADER]: selection.rehearsal } : {}),
+        ...(selection.availabilityOverrides.startsWith('v1.') ? { [AVAILABILITY_OVERRIDES_HEADER]: selection.availabilityOverrides } : {}),
+    };
+}
+
 export function buildContextRequestHeaders(settings: ExtensionSettings | null): Record<string, string> {
     if (!settings) {
         return {};
@@ -75,5 +127,6 @@ export function buildContextRequestHeaders(settings: ExtensionSettings | null): 
         ...(user && !settings.replaceIdentityHeaders ? buildIdentityHeaders(user) : {}),
         ...(tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {}),
         ...buildAdditionalHeaders(settings),
+        ...buildRehearsalHeaders(settings),
     };
 }

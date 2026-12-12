@@ -4,9 +4,7 @@ import { Message } from 'primereact/message';
 import { SelectButton } from 'primereact/selectbutton';
 import { Tree, TreeExpandedKeysType } from 'primereact/tree';
 import { TreeNode } from 'primereact/treenode';
-import { ARC_CONTEXT_UNAVAILABLE_MESSAGE } from '../arc/constants';
 import {
-    applyAvailabilityOverrides,
     ApplicationStructure,
     AvailabilityAudience,
     AvailabilityOverrides,
@@ -24,14 +22,18 @@ import {
     withAudienceSwitch,
     withPathSwitch,
 } from '../arc/availability';
-import { buildContextRequestHeaders } from '../shared/requestHeaders';
+import { allowedSwitches, OverrideManifest } from '../arc/overrideEncoding';
+import { applyOverrides, ArcConnection } from '../shared/arcConnection';
 import { ExtensionSettings } from '../shared/types';
 import './availability.css';
 
 interface Props {
-    arcBaseUrl: string;
+    connection: ArcConnection | null;
     settings: ExtensionSettings | null;
+    onChange: (settings: ExtensionSettings) => void;
 }
+
+const NO_MANIFEST: OverrideManifest = { manifestVersion: '', entries: [] };
 
 const SWITCH_OPTIONS: { label: string; value: Switch; title: string }[] = [
     { label: 'Auto', value: 'auto', title: 'Leave it to the application' },
@@ -45,9 +47,10 @@ const AUDIENCE_SWITCH_OPTIONS: { label: string; value: Switch; title: string }[]
     { label: 'Off', value: 'off', title: 'No caller belongs to it' },
 ];
 
-function SwitchButton({ value, options, onChange, label }: {
+function SwitchButton({ value, options, allowed, onChange, label }: {
     value: Switch;
     options: { label: string; value: Switch; title: string }[];
+    allowed: Switch[];
     onChange: (value: Switch) => void;
     label: string;
 }) {
@@ -55,9 +58,11 @@ function SwitchButton({ value, options, onChange, label }: {
         <SelectButton
             className="lens-availability-switch"
             value={value}
-            options={options}
+            options={options.map(option => ({ ...option, disabled: !allowed.includes(option.value) }))}
             optionLabel="label"
             optionValue="value"
+            optionDisabled="disabled"
+            disabled={allowed.length === 0}
             allowEmpty={false}
             aria-label={label}
             itemTemplate={option => <span title={option.title}>{option.label}</span>}
@@ -70,10 +75,27 @@ function SwitchButton({ value, options, onChange, label }: {
     );
 }
 
-export function AvailabilityView({ arcBaseUrl, settings }: Props) {
+// Overrides apply to this browser only, and only as far as the caller is permitted.
+function OverridesNotice({ supportsOverrides, connection }: { supportsOverrides: boolean; connection: ArcConnection }) {
+    if (!supportsOverrides) {
+        return <Message severity="info" text="This application does not support availability overrides per browser. It needs an Arc version with rehearsals." />;
+    }
+
+    switch (connection.status.overrides) {
+        case 'widen':
+            return null;
+        case 'narrow':
+            return <Message severity="info" text="You may only switch audiences and parts off here." />;
+        default:
+            return <Message severity="info" text={connection.status.overridesReason ?? 'You are not permitted to override availability here.'} />;
+    }
+}
+
+export function AvailabilityView({ connection, settings, onChange }: Props) {
     const [structure, setStructure] = useState<ApplicationStructure>({ modules: [] });
     const [audiences, setAudiences] = useState<AvailabilityAudience[]>([]);
     const [overrides, setOverrides] = useState<AvailabilityOverrides>(NO_OVERRIDES);
+    const [manifest, setManifest] = useState<OverrideManifest>(NO_MANIFEST);
     const [loading, setLoading] = useState(false);
     const [toolsUnavailable, setToolsUnavailable] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -81,26 +103,31 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
     // Switches are sent one after the other, each built on the one before it, so a quick second click is not lost.
     const pending = useRef<Promise<unknown>>(Promise.resolve());
     const current = useRef<AvailabilityOverrides>(NO_OVERRIDES);
+    // The settings each queued switch builds on: the last one saved, not the one the switch was clicked with.
+    const latestSettings = useRef(settings);
+
+    useEffect(() => {
+        latestSettings.current = settings;
+    }, [settings]);
 
     const treeNodes = useMemo<TreeNode[]>(() => buildStructureTree(structure), [structure]);
 
     const load = useCallback(async () => {
-        if (!arcBaseUrl) {
-            setError(ARC_CONTEXT_UNAVAILABLE_MESSAGE);
+        if (!connection) {
             return;
         }
 
         setLoading(true);
         setError(null);
         setToolsUnavailable(false);
-        const headers = buildContextRequestHeaders(settings);
         try {
             const [loadedStructure, model] = await Promise.all([
-                fetchStructure(arcBaseUrl, headers),
-                fetchAvailabilityModel(arcBaseUrl, headers),
+                fetchStructure(connection.transport),
+                fetchAvailabilityModel(connection.transport),
             ]);
             setStructure(loadedStructure);
             setAudiences(model.audiences);
+            setManifest({ manifestVersion: model.manifestVersion, entries: model.entries });
             current.current = model.overrides;
             setOverrides(model.overrides);
         } catch (loadError) {
@@ -111,10 +138,11 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
             }
             setStructure({ modules: [] });
             setAudiences([]);
+            setManifest(NO_MANIFEST);
         } finally {
             setLoading(false);
         }
-    }, [arcBaseUrl, settings]);
+    }, [connection]);
 
     useEffect(() => {
         void load();
@@ -131,19 +159,26 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
     }, [treeNodes]);
 
     const apply = (change: (overrides: AvailabilityOverrides) => AvailabilityOverrides) => {
+        if (!connection) {
+            return;
+        }
+
         const next = change(current.current);
         const previous = current.current;
         current.current = next;
         setOverrides(next);
         setError(null);
-        const headers = buildContextRequestHeaders(settings);
         pending.current = pending.current.then(async () => {
             try {
-                const applied = await applyAvailabilityOverrides(arcBaseUrl, next, headers);
+                const applied = await applyOverrides(connection, latestSettings.current!, next, manifest);
+                if (applied.settings !== latestSettings.current) {
+                    latestSettings.current = applied.settings;
+                    onChange(applied.settings);
+                }
                 // The last request decides what is shown, so a slower earlier answer does not undo a later click.
                 if (current.current === next) {
-                    current.current = applied;
-                    setOverrides(applied);
+                    current.current = applied.overrides;
+                    setOverrides(applied.overrides);
                 }
             } catch (applyError) {
                 if (current.current === next) {
@@ -178,6 +213,7 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
                 <SwitchButton
                     value={own}
                     options={SWITCH_OPTIONS}
+                    allowed={allowed}
                     label={`Availability of ${data.path}`}
                     onChange={value => apply(previous => withPathSwitch(previous, data.path, value))}
                 />
@@ -186,6 +222,8 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
     };
 
     const overrideCount = countOverrides(overrides);
+    const supportsOverrides = manifest.manifestVersion.length > 0;
+    const allowed = supportsOverrides && connection ? allowedSwitches(connection.status.overrides) : [];
 
     return (
         <section className="lens-availability">
@@ -204,17 +242,16 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
                     size="small"
                     outlined
                     severity="secondary"
-                    disabled={overrideCount === 0}
+                    disabled={overrideCount === 0 || allowed.length === 0}
                     onClick={reset}
                 />
             </div>
 
+            {!connection && <Message severity="info" text="Finding out what this application lets you switch..." />}
             {error && <Message severity="error" text={error} />}
-            {toolsUnavailable && (
-                <Message
-                    severity="info"
-                    text="This application does not offer availability tools. They need Arc availability, and the application running in a Development environment."
-                />
+            {toolsUnavailable && <Message severity="info" text={new AvailabilityToolsUnavailableError().message} />}
+            {!loading && !toolsUnavailable && !error && connection && (
+                <OverridesNotice supportsOverrides={supportsOverrides} connection={connection} />
             )}
 
             <h3 className="lens-availability-heading">Audiences</h3>
@@ -231,6 +268,7 @@ export function AvailabilityView({ arcBaseUrl, settings }: Props) {
                         <SwitchButton
                             value={audienceSwitch(overrides, audience.name)}
                             options={AUDIENCE_SWITCH_OPTIONS}
+                            allowed={allowed}
                             label={`Audience ${audience.name}`}
                             onChange={value => apply(previous => withAudienceSwitch(previous, audience.name, value))}
                         />

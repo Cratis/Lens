@@ -30,5 +30,12 @@
     "background": {
         "service_worker": "background/service-worker.ts",
         "type": "module"
-    }
+    },
+    "content_scripts": [
+        {
+            "matches": ["http://*/*", "https://*/*"],
+            "js": ["content/watermark.ts"],
+            "run_at": "document_idle"
+        }
+    ]
 }

@@ -1,4 +1,5 @@
 import { TreeNode } from 'primereact/treenode';
+import { ArcTransport, readError, TransportResponse } from './transport';
 
 export interface StructurePart {
     name: string;
@@ -63,10 +64,14 @@ export interface AvailabilityGate {
 }
 
 export interface AvailabilityModel {
+    // What the overrides of the request switch, as far as the caller may: what is in force for this browser.
     overrides: AvailabilityOverrides;
     audiences: AvailabilityAudience[];
     blocks: AvailabilityBlock[];
     gates: AvailabilityGate[];
+    // What overrides are encoded against. Empty from an Arc that predates per-request overrides.
+    manifestVersion: string;
+    entries: string[];
 }
 
 // auto: leave it to the application's own gates and audiences. on: treat it as available / held. off: treat it as not.
@@ -89,12 +94,14 @@ export const NO_OVERRIDES: AvailabilityOverrides = {
 
 export const STRUCTURE_ENDPOINT = '/.cratis/structure';
 export const AVAILABILITY_MODEL_ENDPOINT = '/.cratis/availability/model';
-export const AVAILABILITY_OVERRIDES_ENDPOINT = '/.cratis/availability/overrides';
+// AuthProxy keeps the overrides of this browser in its sealed `.cratis-availability-overrides` cookie.
+export const AVAILABILITY_OVERRIDES_PROXY_ENDPOINT = '/.cratis/availability-overrides';
 
-// Arc maps the availability endpoints only in a local or test environment, and only when the application uses availability.
+// Arc maps the availability tools only when the application uses availability: open in Development, and for the
+// introspection roles elsewhere.
 export class AvailabilityToolsUnavailableError extends Error {
     constructor() {
-        super('The application does not offer availability tools. They need Arc availability in a Development environment.');
+        super('The application does not offer availability tools to you. They need Arc availability, and outside Development a role that may use the tools.');
         this.name = 'AvailabilityToolsUnavailableError';
     }
 }
@@ -137,6 +144,8 @@ export function normalizeModel(value: unknown): AvailabilityModel {
             alternatives: normalizeAlternatives(_.alternatives),
         })),
         gates: objects(source.gates).map(_ => ({ target: text(_.target), alternatives: normalizeAlternatives(_.alternatives) })),
+        manifestVersion: text(source.manifestVersion),
+        entries: strings(source.entries),
     };
 }
 
@@ -286,45 +295,36 @@ export function buildStructureTree(structure: ApplicationStructure): TreeNode[] 
     });
 }
 
-function endpoint(baseUrl: string, path: string): string {
-    return `${baseUrl.replace(/\/$/, '')}${path}`;
-}
-
-async function readJson(response: Response): Promise<unknown> {
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+function readJson(response: TransportResponse, action: string): unknown {
+    if (response.status !== 200) {
+        throw new Error(readError(response, action));
     }
 
-    return await response.json() as unknown;
+    return response.body;
 }
 
-export async function fetchStructure(baseUrl: string, headers: Record<string, string> = {}): Promise<ApplicationStructure> {
-    return normalizeStructure(await readJson(await fetch(endpoint(baseUrl, STRUCTURE_ENDPOINT), { headers })));
+function isUnavailable(response: TransportResponse): boolean {
+    return response.status === 401 || response.status === 403 || response.status === 404;
 }
 
-export async function fetchAvailabilityModel(baseUrl: string, headers: Record<string, string> = {}): Promise<AvailabilityModel> {
-    const response = await fetch(endpoint(baseUrl, AVAILABILITY_MODEL_ENDPOINT), { headers });
-    if (response.status === 404) {
+export async function fetchStructure(transport: ArcTransport): Promise<ApplicationStructure> {
+    return normalizeStructure(readJson(await transport.request(STRUCTURE_ENDPOINT), 'read the application structure'));
+}
+
+export async function fetchAvailabilityModel(transport: ArcTransport): Promise<AvailabilityModel> {
+    const response = await transport.request(AVAILABILITY_MODEL_ENDPOINT);
+    if (isUnavailable(response)) {
         throw new AvailabilityToolsUnavailableError();
     }
 
-    return normalizeModel(await readJson(response));
+    return normalizeModel(readJson(response, 'read the availability model'));
 }
 
-// Replaces every override. The application answers with what is now in force, which is what the caller should show.
-export async function applyAvailabilityOverrides(
-    baseUrl: string,
-    overrides: AvailabilityOverrides,
-    headers: Record<string, string> = {},
-): Promise<AvailabilityOverrides> {
-    const response = await fetch(endpoint(baseUrl, AVAILABILITY_OVERRIDES_ENDPOINT), {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify(overrides),
-    });
-    if (response.status === 404) {
-        throw new AvailabilityToolsUnavailableError();
+// Behind AuthProxy: AuthProxy confirms the permission with the application and keeps the value for this browser.
+// Null clears the overrides.
+export async function applyOverridesThroughProxy(transport: ArcTransport, overrides: string | null): Promise<void> {
+    const response = await transport.request(AVAILABILITY_OVERRIDES_PROXY_ENDPOINT, { method: 'POST', body: { overrides } });
+    if (response.status !== 200) {
+        throw new Error(readError(response, 'apply the availability overrides'));
     }
-
-    return normalizeOverrides(await readJson(response));
 }

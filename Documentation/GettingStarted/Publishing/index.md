@@ -105,14 +105,21 @@ How to get them:
      script runs only when the popup is open, only on the tab the developer
      is looking at, and only reads — it never modifies the page. It needs
      the main world because the values it reads live on page-owned React
-     objects that an isolated content script cannot see.
+     objects that an isolated content script cannot see. Behind Cratis
+     AuthProxy, Lens also uses `scripting` to make the application's own
+     switching requests (rehearsal selection, availability overrides) from
+     the page, since AuthProxy accepts them only from a same-origin request.
+   - Describe the content script as drawing the rehearsal watermark: it does
+     nothing on a page Lens has not selected a rehearsal for, reads no page
+     content, and only asks the page's own origin which rehearsal is current.
    - Justify `cookies` as only being used to remove the Cratis Arc
      `.cratis-identity` cookie from configured Arc application or backend
      origins when the active Lens user or tenant changes. Lens does not
      store, transmit, analyze, or share cookie values.
    - Justify `declarativeNetRequest` and
      `declarativeNetRequestWithHostAccess` as required to add Cratis Arc
-     identity and tenant headers to matching XHR requests.
+     identity, tenant, rehearsal and availability override headers to
+     matching XHR requests.
    - Describe `<all_urls>` alongside the actual rule conditions: Lens supports development applications on local or remote hosts. When a page hostname is available, the rules use a wildcard URL filter bounded by that initiating hostname; otherwise they use the configured backend host. With no usable host scope, Lens installs no rules. This is host-based matching, not a claim of full-origin isolation.
    - Make sure the dashboard privacy answers match
      [PRIVACY_POLICY.md](../../../PRIVACY_POLICY.md).

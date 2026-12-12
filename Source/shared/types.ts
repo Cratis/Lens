@@ -39,6 +39,16 @@ export interface HeaderEntry {
     source?: OptionSource;
 }
 
+/**
+ * What Lens selects itself on an Arc host reached directly (a Development host, never behind AuthProxy), sent as the
+ * `x-cratis-rehearsal` and `x-cratis-availability-overrides` headers. Empty is production and no overrides.
+ */
+export interface DirectSelection {
+    rehearsal: string;
+    /** The v1 bitset, encoded against the application's availability manifest. */
+    availabilityOverrides: string;
+}
+
 export interface ExtensionSettings {
     users: UserProfile[];
     tenants: Tenant[];
@@ -50,6 +60,11 @@ export interface ExtensionSettings {
     replaceIdentityHeaders: boolean;
     arcBaseUrl: string;
     arcPageOrigin: string;
+    /**
+     * Keyed by the origin the headers are scoped to, so a rehearsal chosen for one application is never sent to
+     * another one, which would refuse every request in a rehearsal it does not declare.
+     */
+    directSelections: Record<string, DirectSelection>;
 }
 
 export interface CommandIntrospectionMetadata {

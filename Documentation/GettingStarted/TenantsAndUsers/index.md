@@ -35,6 +35,10 @@ A saved change to either selection triggers a header-rule update, then clearing 
 3. Check the **User** and **Tenant** summary, and let matching app tabs reload.
 4. Repeat your command or query and confirm that the backend resolves the intended user and tenant, for example through a query that reads the resolved identity or tenant.
 
+Lens offers only what the host lets you switch. Where the user is fixed (in production, or behind AuthProxy), the
+**Active user** selector is hidden, and a disabled tenant selector says why; see
+[Rehearsals and Availability](../Rehearsals/index.md#why-a-switch-is-unavailable).
+
 Lens applies identity and tenant headers to matching XMLHttpRequest traffic. With an app page hostname available, the rules match that initiating hostname; otherwise they match the configured backend host. This is not a promise that every request carries the selected context. See the [project README](../../../README.md) for how Lens rewrites requests at the network boundary.
 
 If Lens shows **Not saved**, read the error detail on that indicator and resolve the save failure before retrying. The displayed selection alone does not prove that it was persisted or that the backend accepted the context. If the context still appears unchanged after saving, confirm that Lens has detected the intended app and that its page or backend origin matches the tabs you expected to reload; only tabs at those configured origins are reloaded automatically.
