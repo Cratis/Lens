@@ -1,3 +1,5 @@
+import { describeRefusal, readRefusal } from './refusals';
+
 export interface TransportRequest {
     method?: 'GET' | 'POST';
     body?: unknown;
@@ -87,8 +89,14 @@ export function pageTransport(tabId: number, pageOrigin: string): ArcTransport {
     };
 }
 
-// AuthProxy and Arc answer a refusal with `{ "error": "<reason>" }`. The reason is what the user needs to see.
+// AuthProxy and Arc answer a rehearsal refusal with `{ "refusal": "<reason>" }` and other failures with
+// `{ "error": "<reason>" }`. The reason is what the user needs to see.
 export function readError(response: TransportResponse, action: string): string {
+    const refusal = readRefusal(response.body);
+    if (refusal !== undefined) {
+        return `Could not ${action}: ${describeRefusal(refusal)}`;
+    }
+
     const body = response.body as Record<string, unknown> | undefined;
     const reason = typeof body?.error === 'string' ? `: ${body.error}` : '';
     return `Could not ${action} (HTTP ${response.status}${reason})`;

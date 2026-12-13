@@ -210,13 +210,15 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
                     )}
                     {inherited && <span className="lens-availability-inherited" title={`Set on ${effective.inheritedFrom}`}>from {effective.inheritedFrom}</span>}
                 </span>
-                <SwitchButton
-                    value={own}
-                    options={SWITCH_OPTIONS}
-                    allowed={allowed}
-                    label={`Availability of ${data.path}`}
-                    onChange={value => apply(previous => withPathSwitch(previous, data.path, value))}
-                />
+                {offered && (
+                    <SwitchButton
+                        value={own}
+                        options={SWITCH_OPTIONS}
+                        allowed={allowed}
+                        label={`Availability of ${data.path}`}
+                        onChange={value => apply(previous => withPathSwitch(previous, data.path, value))}
+                    />
+                )}
             </div>
         );
     };
@@ -224,6 +226,9 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
     const overrideCount = countOverrides(overrides);
     const supportsOverrides = manifest.manifestVersion.length > 0;
     const allowed = supportsOverrides && connection ? allowedSwitches(connection.status.overrides) : [];
+    // Overrides are only offered where the caller may make them: in Development, or in a rehearsal that allows them
+    // for the caller. Elsewhere the application runs as declared, and the notice says why.
+    const offered = allowed.length > 0;
 
     return (
         <section className="lens-availability">
@@ -236,15 +241,17 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
                     loading={loading}
                     onClick={() => void load()}
                 />
-                <Button
-                    icon="pi pi-undo"
-                    label={overrideCount > 0 ? `Reset ${overrideCount}` : 'Reset'}
-                    size="small"
-                    outlined
-                    severity="secondary"
-                    disabled={overrideCount === 0 || allowed.length === 0}
-                    onClick={reset}
-                />
+                {offered && (
+                    <Button
+                        icon="pi pi-undo"
+                        label={overrideCount > 0 ? `Reset ${overrideCount}` : 'Reset'}
+                        size="small"
+                        outlined
+                        severity="secondary"
+                        disabled={overrideCount === 0}
+                        onClick={reset}
+                    />
+                )}
             </div>
 
             {!connection && <Message severity="info" text="Finding out what this application lets you switch..." />}
@@ -265,13 +272,15 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
                             <strong>{audience.name}</strong>
                             {audience.description && <small>{audience.description}</small>}
                         </span>
-                        <SwitchButton
-                            value={audienceSwitch(overrides, audience.name)}
-                            options={AUDIENCE_SWITCH_OPTIONS}
-                            allowed={allowed}
-                            label={`Audience ${audience.name}`}
-                            onChange={value => apply(previous => withAudienceSwitch(previous, audience.name, value))}
-                        />
+                        {offered && (
+                            <SwitchButton
+                                value={audienceSwitch(overrides, audience.name)}
+                                options={AUDIENCE_SWITCH_OPTIONS}
+                                allowed={allowed}
+                                label={`Audience ${audience.name}`}
+                                onChange={value => apply(previous => withAudienceSwitch(previous, audience.name, value))}
+                            />
+                        )}
                     </li>
                 ))}
             </ul>

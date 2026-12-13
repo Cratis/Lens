@@ -428,6 +428,15 @@ p {
     line-height: 1.35;
 }
 
+.rehearsal-option {
+    display: flex;
+    flex-direction: column;
+}
+
+.rehearsal-option .context-reason {
+    margin-top: 0.1rem;
+}
+
 .option-list {
     display: flex;
     flex-direction: column;

@@ -42,14 +42,14 @@ describe('when switching rehearsal and the page is behind AuthProxy', () => {
     it('should reload the page into it', () => host.chrome.reloadedTabs.should.deep.equal([TAB_ID]));
 });
 
-describe('when switching rehearsal and AuthProxy refuses it', () => {
+describe('when switching rehearsal and AuthProxy passes the application\'s refusal through', () => {
     let host: Host;
     let error: unknown;
 
     beforeEach(async () => {
         host = aHost({
             ...PROXY_ROUTES,
-            [`POST ${PAGE_ORIGIN}/.cratis/select-rehearsal`]: { status: 403, body: { error: 'disabled-by-operator' } },
+            [`POST ${PAGE_ORIGIN}/.cratis/select-rehearsal`]: { status: 403, body: { refusal: 'forbidden', error: 'forbidden' } },
         });
         const settings = settingsWith({ arcPageOrigin: PAGE_ORIGIN });
         const connection = await connectToArc(aSnapshot(), settings);
@@ -65,7 +65,7 @@ describe('when switching rehearsal and AuthProxy refuses it', () => {
         uninstallChromeStub();
     });
 
-    it('should say why', () => String(error).should.contain('disabled-by-operator'));
+    it('should send the user to the application owner', () => (error as Error).message.should.equal('Could not select the rehearsal Staging: Not permitted - ask the application owner'));
     it('should not show a watermark', () => host.chrome.localStore[PROXY_REHEARSALS_KEY]!.should.deep.equal({ [PAGE_ORIGIN]: null }));
     it('should not reload the page', () => host.chrome.reloadedTabs.should.deep.equal([]));
 });

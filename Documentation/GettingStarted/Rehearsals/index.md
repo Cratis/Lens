@@ -25,7 +25,9 @@ per request through the application's switching policy, and refuses a rehearsal 
 
 1. Open Lens on the application and select **Context**.
 2. Choose a rehearsal under **Rehearsal**. The list holds production and the rehearsals the application declares at
-   `GET /.cratis/rehearsals`. Lens never lists or selects an application's branches.
+   `GET /.cratis/rehearsals`. A rehearsal you cannot select is listed but disabled, with the reason under its name (see
+   [Why a rehearsal cannot be selected](#why-a-rehearsal-cannot-be-selected)). Lens never lists or selects an
+   application's branches.
 3. Let the page reload into the rehearsal.
 
 | Path | What happens |
@@ -50,9 +52,31 @@ Lens shows only what you can switch, and says why when you cannot:
 | --- | --- |
 | No user selector | The user is fixed: behind AuthProxy you are who you signed in as, and in production the user is never switched. |
 | The tenant selector is disabled | The application does not allow switching tenants, or the page is behind AuthProxy, where its own tenant selection chooses the tenant. |
-| The rehearsal selector is disabled | The operator has not enabled rehearsal selection in AuthProxy (`Rehearsals:Selection:Enabled`), the application does not allow you to switch (`AllowRehearsalSwitching` and its policy), the application declares no rehearsals, or it runs an Arc version without rehearsals. |
+| The rehearsal selector is disabled | The application declares no rehearsals, or it runs an Arc version without rehearsals. |
+| Every rehearsal is disabled | Rehearsal selection is closed for this environment: the operator has not opened it in AuthProxy (`Rehearsals:Selection:Enabled`). Or the application does not allow switching rehearsals (`AllowRehearsalSwitching`). |
 
 Leaving a rehearsal for production is always offered, even when switching is closed.
+
+## Why a rehearsal cannot be selected
+
+Selecting a rehearsal is decided in two steps, like commands and queries: is it available to you, and are you
+permitted? The application reports the answer for each rehearsal as `access` in `GET /.cratis/rehearsals`. Lens lists
+every declared rehearsal and disables the ones you cannot select, with the reason. The reason tells you whom to ask:
+
+| Shown | Reported as | Who can change it |
+| --- | --- | --- |
+| Not available to you - ask the operator | `not-available` | The operator, by granting you an audience the rehearsal is available for. |
+| Not permitted - ask the application owner | `forbidden` | The application owner, whose authorization policy for the rehearsal you do not satisfy. |
+| Rehearsal selection is closed for this environment | `operator-lock-closed` | The operator, by opening rehearsal selection in AuthProxy. |
+
+The same reasons come back when a selection is refused. Behind AuthProxy, `POST /.cratis/select-rehearsal` answers `403`
+with `{ "refusal": "..." }`: the application's reason, or `operator-lock-closed` for AuthProxy's own lock. On a host
+reached directly, the application refuses every request in a rehearsal you may not run in with the same body. Lens then
+shows the reason under the selector, asks the application what you may do in production, and keeps offering
+**Production** so you can leave. Lens shows any other refusal the application or AuthProxy reports as it is.
+
+An application on an Arc version that does not report `access` has every declared rehearsal listed as selectable, and
+decides when you select one.
 
 ## Override availability for your browser
 
@@ -66,7 +90,11 @@ What you may switch depends on the permission the application reports:
 | --- | --- |
 | `widen` | Switch on and off. A Development host always grants it. |
 | `narrow` | Switch off only. |
-| `none` | Nothing; Lens says so and disables the switches. |
+| `none` | Nothing. Lens hides the switches and says why. |
+
+Outside Development, production always runs as declared: Lens offers the switches only inside a rehearsal that allows
+overrides for you. Otherwise it says that production runs as declared, or that the rehearsal you are in does not allow
+you to override availability.
 
 Lens encodes the overrides as the v1 bitset against the `manifestVersion` and `entries` that
 `GET /.cratis/availability/model` reports: two bits per entry (`01` on, `10` off), sent as

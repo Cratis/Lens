@@ -22,18 +22,28 @@ const originalFetch = globalThis.fetch;
  * A page open on an application, with the routes the host answers. A route it does not know answers the way a
  * single-page application's fallback does: 200 with HTML.
  */
-export function aHost(routes: Record<string, { status: number; body: unknown }>): Host {
+export interface HostAnswer {
+    status: number;
+    body: unknown;
+}
+
+// A route answers the same every time, or by what the request carries (its headers, say).
+export type Route = HostAnswer | ((request: HostRequest) => HostAnswer);
+
+export function aHost(routes: Record<string, Route>): Host {
     const host: Host = { chrome: installChromeStub(), requests: [] };
     host.chrome.tabs = [{ id: TAB_ID, url: `${PAGE_ORIGIN}/orders`, active: true } as chrome.tabs.Tab];
 
     globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
-        host.requests.push({
+        const request: HostRequest = {
             url,
             method: init.method ?? 'GET',
             headers: (init.headers ?? {}) as Record<string, string>,
             body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
-        });
-        const route = routes[`${init.method ?? 'GET'} ${url}`];
+        };
+        host.requests.push(request);
+        const answer = routes[`${request.method} ${url}`];
+        const route = typeof answer === 'function' ? answer(request) : answer;
         return route
             ? new Response(JSON.stringify(route.body), { status: route.status })
             : new Response('<!doctype html><html></html>', { status: 200 });

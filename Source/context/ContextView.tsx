@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Dropdown } from 'primereact/dropdown';
 import { Message } from 'primereact/message';
+import { describeRefusal } from '../arc/refusals';
 import { ArcConnection, switchRehearsal } from '../shared/arcConnection';
 import { ExtensionSettings } from '../shared/types';
-import { rehearsalOptions } from './rehearsalOptions';
+import { RehearsalOption, rehearsalOptions } from './rehearsalOptions';
 
 interface Props {
     settings: ExtensionSettings | null;
@@ -12,6 +13,16 @@ interface Props {
 }
 
 const PRODUCTION = '';
+
+// A rehearsal the caller cannot select is listed with why, so the user knows whom to ask.
+function RehearsalItem(option: RehearsalOption) {
+    return (
+        <span className="rehearsal-option" title={option.title}>
+            <span>{option.label}</span>
+            {option.reason && <small className="context-reason">{option.reason}</small>}
+        </span>
+    );
+}
 
 export function ContextView({ settings, onChange, connection }: Props) {
     const [switching, setSwitching] = useState(false);
@@ -99,10 +110,17 @@ export function ContextView({ settings, onChange, connection }: Props) {
                                 id="active-rehearsal"
                                 value={currentRehearsal ?? PRODUCTION}
                                 options={options}
+                                optionDisabled="disabled"
+                                itemTemplate={RehearsalItem}
                                 disabled={switching || options.length < 2}
                                 placeholder="Production"
                                 onChange={event => void selectRehearsal((event.value as string) || null)}
                             />
+                            {connection.status.rehearsalRefusal && currentRehearsal && (
+                                <small className="context-reason">
+                                    {`${currentRehearsal}: ${describeRefusal(connection.status.rehearsalRefusal)}`}
+                                </small>
+                            )}
                             {!connection.status.rehearsal.selectable && (
                                 <small className="context-reason">{connection.status.rehearsal.reason}</small>
                             )}
