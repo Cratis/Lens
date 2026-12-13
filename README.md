@@ -79,7 +79,7 @@ Changing the active user or tenant removes the Arc `.cratis-identity` cookie on 
 | **🔌 Arc Development Sources** | Refresh user and tenant lists from the detected backend |
 | **🧪 Command Explorer** | Execute commands; payload fields appear when Lens finds a schema |
 | **🧪 Query Explorer** | Run queries and inspect the payloads that come back |
-| **🎭 Rehearsals** | Switch the page into one of the application's rehearsals, with a watermark over the page while you are in one; through AuthProxy's endpoints behind AuthProxy, or a header on a Development host |
+| **🎭 Rehearsals** | Switch the page into one of the application's rehearsals, with a watermark over the page while you are in one; through AuthProxy's endpoints behind AuthProxy, or a header on a Development host. A rehearsal you cannot select is listed with whom to ask: the operator or the application owner |
 | **🎚️ Availability** | Switch audiences, modules, features and slices on or off for this browser only, as far as the application permits, encoded as the v1 override bitset |
 | **🔒 Switching discovery** | Shows only what the host lets you switch, hides the user selector where the user is fixed, and says why a switch is unavailable |
 | **📈 Query Diagnostics** | Inspect snapshots when the page exposes observable-query diagnostics |
