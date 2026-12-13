@@ -1,13 +1,17 @@
 import { applyOverridesThroughProxy, AvailabilityOverrides } from '../arc/availability';
 import { encodeOverrides, OverrideManifest, permittedOverrides } from '../arc/overrideEncoding';
 import { fetchRehearsals, Rehearsal, selectRehearsalThroughProxy } from '../arc/rehearsals';
+import { readRefusal, RehearsalRefusedError } from '../arc/refusals';
 import {
+    ArcSwitching,
     ME_ENDPOINT,
+    ProxySwitching,
     parseArcSwitching,
     parseProxySwitching,
     PROXY_SWITCHING_ENDPOINT,
     resolveSwitching,
     SwitchingStatus,
+    withRefusedRehearsal,
 } from '../arc/switching';
 import { ArcTransport, directTransport, pageTransport, TransportResponse } from '../arc/transport';
 import { resolveBestTabForArcCapture } from './activeTab';
@@ -65,22 +69,69 @@ export async function connectToArc(snapshot: ArcContextSnapshot, settings: Exten
         await recordProxyRehearsal(pageOrigin, proxy ? proxy.currentRehearsal : undefined);
     }
 
-    const status = resolveSwitching(proxy, parseArcSwitching(await attempt(() => transport.request(ME_ENDPOINT))));
-    if (!proxy && status.currentRehearsal === null) {
-        // What Lens sends itself, even when the application refuses it and so cannot report it.
-        status.currentRehearsal = getDirectSelection(settings).rehearsal || null;
+    const me = await attempt(() => transport.request(ME_ENDPOINT));
+    const application = proxy
+        ? applicationBehindProxy(proxy, transport, me)
+        : await applicationReachedDirectly(snapshot.baseUrl, settings, transport, me);
+
+    const connection: ArcConnection = { transport: application.transport, tabId, pageOrigin, status: application.status, rehearsals: [] };
+    await listRehearsals(connection, application.switching);
+    return connection;
+}
+
+// What the application reports for the caller, and the transport that reaches it as the caller.
+interface Application {
+    transport: ArcTransport;
+    switching: ArcSwitching | null;
+    status: SwitchingStatus;
+}
+
+function applicationBehindProxy(proxy: ProxySwitching, transport: ArcTransport, me: TransportResponse | null): Application {
+    const switching = parseArcSwitching(me);
+    return { transport, switching, status: resolveSwitching(proxy, switching) };
+}
+
+/**
+ * Directly, Lens sends the rehearsal itself, and the application refuses every request with it, `/.cratis/me` too, when
+ * the caller may not run in it. The refusal is what the user needs to read; what the caller may do is then asked for in
+ * production, so the user can leave the rehearsal or pick another.
+ */
+async function applicationReachedDirectly(
+    baseUrl: string,
+    settings: ExtensionSettings,
+    transport: ArcTransport,
+    me: TransportResponse | null): Promise<Application> {
+    const selected = getDirectSelection(settings).rehearsal || null;
+    const refusal = me?.status === 403 ? readRefusal(me.body) : undefined;
+    if (selected !== null && refusal !== undefined) {
+        const inProduction = directTransport(baseUrl, buildContextRequestHeaders(withDirectSelection(settings, { rehearsal: '' })));
+        const switching = parseArcSwitching(await attempt(() => inProduction.request(ME_ENDPOINT)));
+        return { transport: inProduction, switching, status: withRefusedRehearsal(resolveSwitching(null, switching), selected, refusal) };
     }
 
-    const connection: ArcConnection = { transport, tabId, pageOrigin, status, rehearsals: [] };
-    if (status.rehearsal.selectable) {
-        try {
-            connection.rehearsals = await fetchRehearsals(transport);
-        } catch (error) {
+    const switching = parseArcSwitching(me);
+    const status = resolveSwitching(null, switching);
+    // What Lens sends itself, even when the application cannot report it.
+    status.currentRehearsal ??= selected;
+    return { transport, switching, status };
+}
+
+/**
+ * Every declared rehearsal is listed while the application has any, the ones the caller cannot select too, so the
+ * user can read why. The listing only fails visibly when switching is open; otherwise the reason is already shown.
+ */
+async function listRehearsals(connection: ArcConnection, arcSwitching: ArcSwitching | null): Promise<void> {
+    if (!arcSwitching || arcSwitching.rehearsalSwitching === 'fixed') {
+        return;
+    }
+
+    try {
+        connection.rehearsals = await fetchRehearsals(connection.transport);
+    } catch (error) {
+        if (connection.status.rehearsal.selectable) {
             connection.rehearsalsError = error instanceof Error ? error.message : String(error);
         }
     }
-
-    return connection;
 }
 
 /**
@@ -89,6 +140,12 @@ export async function connectToArc(snapshot: ArcContextSnapshot, settings: Exten
  * browser rules send; the caller saves the settings it answers with, and the service worker reloads the page.
  */
 export async function switchRehearsal(connection: ArcConnection, settings: ExtensionSettings, rehearsal: string | null): Promise<ExtensionSettings> {
+    // The application has already said the caller cannot select it; sending it anyway would only get it refused.
+    const listed = connection.rehearsals.find(_ => _.name.toLowerCase() === rehearsal?.toLowerCase());
+    if (listed && listed.access !== 'selectable') {
+        throw new RehearsalRefusedError(listed.access, `select the rehearsal ${listed.name}`);
+    }
+
     if (!connection.transport.behindProxy) {
         return withDirectSelection(settings, { rehearsal: rehearsal ?? '' });
     }

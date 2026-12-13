@@ -1,5 +1,6 @@
 import { isRehearsalName } from './rehearsals';
 import { normalizePermission, OverridePermission } from './overrideEncoding';
+import { describeRefusal, OPERATOR_LOCK_CLOSED } from './refusals';
 import { TransportResponse } from './transport';
 
 export const PROXY_SWITCHING_ENDPOINT = '/.cratis/switching';
@@ -38,6 +39,8 @@ export interface SwitchingStatus {
     user: SwitchingState;
     overrides: OverridePermission;
     overridesReason?: string;
+    // Why the application refused the rehearsal Lens sends itself to a host reached directly, if it did.
+    rehearsalRefusal?: string;
 }
 
 function text(value: unknown): string {
@@ -97,11 +100,12 @@ const REASONS = {
     userFixed: 'The application runs in production, where the user is always who signed in.',
     tenantBehindProxy: 'Behind AuthProxy the tenant is chosen through its tenant selection, not by Lens.',
     tenantFixed: 'The application does not allow switching tenants (AllowTenantSwitching).',
-    rehearsalOperator: 'The operator has not enabled rehearsal selection in AuthProxy (Rehearsals:Selection:Enabled).',
+    rehearsalOperator: `${describeRefusal(OPERATOR_LOCK_CLOSED)}: the operator has not opened it in AuthProxy (Rehearsals:Selection:Enabled).`,
     rehearsalNotAllowed: 'The application does not allow you to switch rehearsals (AllowRehearsalSwitching and its policy).',
     rehearsalNone: 'The application declares no rehearsals.',
     rehearsalUnknown: 'The application does not report rehearsals. It needs an Arc version with rehearsals.',
-    overridesNone: 'You are not permitted to override availability here.',
+    overridesInProduction: 'Production always runs as declared. Select a rehearsal that allows overrides to try availability changes.',
+    overridesNotInRehearsal: (rehearsal: string) => `The rehearsal ${rehearsal} does not allow you to override availability.`,
     overridesUnknown: 'The application does not report an override permission. It needs an Arc version with rehearsals.',
 };
 
@@ -132,7 +136,43 @@ export function resolveSwitching(proxy: ProxySwitching | null, arc: ArcSwitching
     }
 
     const overrides = arc?.overrides ?? 'none';
-    const overridesReason = !arc ? REASONS.overridesUnknown : overrides === 'none' ? REASONS.overridesNone : undefined;
+    return {
+        behindProxy,
+        currentRehearsal,
+        tenant,
+        rehearsal,
+        user,
+        overrides,
+        overridesReason: overridesReasonFor(arc, currentRehearsal),
+    };
+}
 
-    return { behindProxy, currentRehearsal, tenant, rehearsal, user, overrides, overridesReason };
+/**
+ * The application refused the rehearsal Lens sends to a host reached directly, so every request in it is refused. The
+ * page runs in nothing until the user leaves it or picks another, and there is nothing to override.
+ */
+export function withRefusedRehearsal(status: SwitchingStatus, rehearsal: string, refusal: string): SwitchingStatus {
+    return {
+        ...status,
+        currentRehearsal: rehearsal,
+        rehearsalRefusal: refusal,
+        overrides: 'none',
+        overridesReason: `The application refuses the rehearsal ${rehearsal}: ${describeRefusal(refusal)}.`,
+    };
+}
+
+/**
+ * Why availability cannot be overridden, when it cannot. Outside Development only a rehearsal that allows overrides
+ * for the caller does; production always runs as declared.
+ */
+function overridesReasonFor(arc: ArcSwitching | null, currentRehearsal: string | null): string | undefined {
+    if (!arc) {
+        return REASONS.overridesUnknown;
+    }
+
+    if (arc.overrides !== 'none') {
+        return undefined;
+    }
+
+    return currentRehearsal === null ? REASONS.overridesInProduction : REASONS.overridesNotInRehearsal(currentRehearsal);
 }

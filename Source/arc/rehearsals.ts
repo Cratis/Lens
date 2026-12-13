@@ -1,3 +1,4 @@
+import { normalizeAccess, readRefusal, RehearsalAccess, RehearsalRefusedError } from './refusals';
 import { ArcTransport, readError } from './transport';
 
 // The wire contract shared with Arc and AuthProxy (Cratis/Architecture#71). Lens never sends `x-cratis-branch`:
@@ -13,6 +14,8 @@ export interface Rehearsal {
     description: string;
     grants: string[];
     suspends: string[];
+    // Whether the caller may select it, as the application decides it for them.
+    access: RehearsalAccess;
 }
 
 const REHEARSAL_NAME = /^[A-Za-z][A-Za-z0-9-]{0,31}$/;
@@ -40,6 +43,7 @@ export function normalizeRehearsals(value: unknown): Rehearsal[] {
             description: typeof _.description === 'string' ? _.description : '',
             grants: strings(_.grants),
             suspends: strings(_.suspends),
+            access: normalizeAccess(_.access),
         }));
 }
 
@@ -57,7 +61,9 @@ export async function fetchRehearsals(transport: ArcTransport): Promise<Rehearsa
 export async function selectRehearsalThroughProxy(transport: ArcTransport, rehearsal: string | null): Promise<string | null> {
     const response = await transport.request(SELECT_REHEARSAL_ENDPOINT, { method: 'POST', body: { rehearsal } });
     if (response.status !== 200) {
-        throw new Error(readError(response, rehearsal === null ? 'leave the rehearsal' : `select the rehearsal ${rehearsal}`));
+        const action = rehearsal === null ? 'leave the rehearsal' : `select the rehearsal ${rehearsal}`;
+        const refusal = readRefusal(response.body);
+        throw refusal === undefined ? new Error(readError(response, action)) : new RehearsalRefusedError(refusal, action);
     }
 
     const body = response.body as Record<string, unknown> | undefined;
