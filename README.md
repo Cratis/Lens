@@ -61,11 +61,12 @@ flowchart LR
   [Cratis Arc authentication specification](https://www.cratis.io/arc/backend/core/authentication/#microsoft-identity-platform-azure).
 - **Tenancy headers** — Lens sends the selected tenant identifier under `x-cratis-tenant-id` by default. Your application must resolve tenancy from the corresponding header; choosing a tenant does not establish access to it. See the
   [Cratis Arc tenancy resolvers specification](https://www.cratis.io/arc/backend/tenancy/resolvers/).
+- **Headers your application declares** — the application tells Lens at `GET /.cratis/context` which header carries the tenant and which extra headers to send, with `{user.id}`-style variables. You declare them once with Arc's `DevelopmentContext`, and can override or add to them in **Settings → Headers**. See [Headers](Documentation/GettingStarted/Headers/index.md).
 - **Rehearsal and availability headers** — on a host reached directly, Lens sends the selected rehearsal as `x-cratis-rehearsal` and this browser's availability overrides as `x-cratis-availability-overrides`. A Development host accepts them; any other host reached directly decides per request through the application's switching policy. The selection belongs to the origin it was made on, so another application never receives it.
 
 The browser rules select the XMLHttpRequest and WebSocket resource types, so an observable-query transport that runs over a WebSocket carries the selected context on its handshake. A Server-Sent Events transport is a different resource type and does not; inspect its actual request before assuming that it carries the selected context. The popup's command and query catalog requests are separate fetches that do not add selected context headers. A working query request therefore does not establish that discovery or an observable-query transport uses the same context.
 
-Behind AuthProxy none of this applies: AuthProxy strips every context header and writes its own. Lens recognizes AuthProxy by its `GET /.cratis/switching` answer, then selects a rehearsal and availability overrides through AuthProxy's own endpoints, from inside the page. See [Rehearsals and Availability](Documentation/GettingStarted/Rehearsals/index.md).
+Behind AuthProxy none of this applies: AuthProxy strips every context header and writes its own. Lens recognizes AuthProxy by its `GET /.cratis/switching` answer, then selects a rehearsal and availability overrides through AuthProxy's own endpoints, from inside the page. See [Rehearsals](Documentation/GettingStarted/Rehearsals/index.md) and [Availability](Documentation/GettingStarted/Availability/index.md).
 
 Changing the active user or tenant removes the Arc `.cratis-identity` cookie on the configured origins and reloads matching tabs. That cookie is legacy in current .NET Arc; its removal is not proof of a new authenticated session. The reload also clears the frontend's in-memory identity. For .NET Arc hosts that expose `/.cratis/me`, inspect that response in the application's network traffic after the reload to check the identity the host reports, rather than relying on the popup selection.
 
@@ -75,12 +76,13 @@ Changing the active user or tenant removes the Arc `.cratis-identity` cookie on 
 | --- | --- |
 | **🏢 Tenant Selector** | Select the tenant header value for matching requests |
 | **👤 User Selector** | Select the identity and claims to send with requests |
-| **🧾 Additional Headers** | Headers the backend asks for (with defaults and `{user.id}`-style variables) plus your own, stored locally and overridable; the backend also names the tenant header |
+| **🧾 Additional Headers** | Headers the backend declares with Arc's `DevelopmentContext` (with defaults and `{user.id}`-style variables) plus your own, stored locally and overridable; the backend also names the tenant header. [Guide](Documentation/GettingStarted/Headers/index.md) |
+| **🎭 Rehearsals** | Select one of the application's declared rehearsals, see why one cannot be selected, and recognize a page in a rehearsal by its watermark. [Guide](Documentation/GettingStarted/Rehearsals/index.md) |
 | **🔌 Arc Development Sources** | Refresh user and tenant lists from the detected backend |
 | **🧪 Command Explorer** | Execute commands; payload fields appear when Lens finds a schema |
 | **🧪 Query Explorer** | Run queries and inspect the payloads that come back |
 | **🎭 Rehearsals** | Switch the page into one of the application's rehearsals, with a watermark over the page while you are in one; through AuthProxy's endpoints behind AuthProxy, or a header on a Development host. A rehearsal you cannot select is listed with whom to ask: the operator or the application owner |
-| **🎚️ Availability** | Switch audiences, modules, features and slices on or off for this browser only, as far as the application permits, encoded as the v1 override bitset |
+| **🎚️ Availability** | Switch audiences, modules, features and slices on or off for this browser only, as far as the application permits, encoded as the v1 override bitset. [Guide](Documentation/GettingStarted/Availability/index.md) |
 | **🔒 Switching discovery** | Shows only what the host lets you switch, hides the user selector where the user is fixed, and says why a switch is unavailable |
 | **📈 Query Diagnostics** | Inspect snapshots when the page exposes observable-query diagnostics |
 | **🔧 Context View** | See the current tenant, user, rehearsal and identity context |

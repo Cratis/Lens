@@ -1,9 +1,15 @@
-# Rehearsals and Availability
+# Rehearsals
 
 A rehearsal is a stage inside the production deployment of a Cratis Arc application: its own configuration, its own
 availability preset and its own data. The application declares its rehearsals; you choose one per browser, and
-production is the default. Use Lens to switch a page into a rehearsal, to see at a glance that you are in one, and to
-switch parts of the application on or off for your browser only.
+production is the default. Use Lens to switch a page into a rehearsal and to see at a glance that you are in one. To
+switch parts of the application on or off for your browser, see [Availability](../Availability/index.md).
+
+The application declares rehearsals with Arc (`WithRehearsal(...)`, with the audiences and policy that decide who may
+select each), and decides who may switch in `Cratis:Arc:Switching`. See
+[Rehearsals in the Arc documentation](https://github.com/Cratis/Arc/blob/main/Documentation/backend/csharp/rehearsals/index.md),
+[declaring rehearsals](https://github.com/Cratis/Arc/blob/main/Documentation/backend/csharp/rehearsals/declaring.md) and
+[selecting a rehearsal](https://github.com/Cratis/Arc/blob/main/Documentation/backend/csharp/rehearsals/selecting.md).
 
 ## Where Lens reaches the application
 
@@ -30,6 +36,14 @@ per request through the application's switching policy, and refuses a rehearsal 
    application's branches.
 3. Let the page reload into the rehearsal.
 
+![Lens Context tab with the Rehearsal list open: Production and Staging can be selected, Partners is disabled with the
+reason Not available to you](images/lens-rehearsal-list.png)
+
+Once selected, the Context tab shows the rehearsal beside the user and tenant:
+
+![Lens Context tab with the active user Alice Developer, the active tenant ACME Corporation and the rehearsal
+Staging](images/lens-context-in-rehearsal.png)
+
 | Path | What happens |
 | --- | --- |
 | Behind AuthProxy | Lens posts `{ "rehearsal": "Staging" }` to `POST /.cratis/select-rehearsal` from the page. AuthProxy confirms the choice with the application, keeps it in its sealed cookie for your account, and Lens reloads the page. Choosing **Production** posts `{ "rehearsal": null }`. |
@@ -37,7 +51,11 @@ per request through the application's switching policy, and refuses a rehearsal 
 
 While a page runs in a rehearsal, Lens draws a semi-transparent watermark over it, reading **REHEARSAL · Staging**,
 with a badge at the top and a red edge. The watermark lets every click, scroll and selection through. It disappears when
-you go back to production. Behind AuthProxy, the page asks AuthProxy for the current rehearsal each time it loads, so an
+you go back to production.
+
+![An application page in the Staging rehearsal, with the REHEARSAL · Staging watermark, a badge at the top and a red
+edge](images/lens-rehearsal-watermark.png)
+ Behind AuthProxy, the page asks AuthProxy for the current rehearsal each time it loads, so an
 expired or refused selection removes the watermark too.
 
 A rehearsal chosen for one application is never sent to another: the selection belongs to the origin it was made on.
@@ -69,6 +87,9 @@ every declared rehearsal and disables the ones you cannot select, with the reaso
 | Not permitted - ask the application owner | `forbidden` | The application owner, whose authorization policy for the rehearsal you do not satisfy. |
 | Rehearsal selection is closed for this environment | `operator-lock-closed` | The operator, by opening rehearsal selection in AuthProxy. |
 
+![The Rehearsal list scrolled to the disabled rehearsals: Partners, Not available to you, and Pilot, Not permitted,
+ask the application owner](images/lens-rehearsal-reasons.png)
+
 The same reasons come back when a selection is refused. Behind AuthProxy, `POST /.cratis/select-rehearsal` answers `403`
 with `{ "refusal": "..." }`: the application's reason, or `operator-lock-closed` for AuthProxy's own lock. On a host
 reached directly, the application refuses every request in a rehearsal you may not run in with the same body. Lens then
@@ -80,28 +101,7 @@ decides when you select one.
 
 ## Override availability for your browser
 
-Open **Availability** to switch audiences, modules, features and slices on or off. The overrides apply to your browser
-only, on top of the application's own gates, grants and the rehearsal's preset. They never change anything for anyone
-else, and suspensions are never overridable.
-
-What you may switch depends on the permission the application reports:
-
-| Permission | What you may do |
-| --- | --- |
-| `widen` | Switch on and off. A Development host always grants it. |
-| `narrow` | Switch off only. |
-| `none` | Nothing. Lens hides the switches and says why. |
-
-Outside Development, production always runs as declared: Lens offers the switches only inside a rehearsal that allows
-overrides for you. Otherwise it says that production runs as declared, or that the rehearsal you are in does not allow
-you to override availability.
-
-Lens encodes the overrides as the v1 bitset against the `manifestVersion` and `entries` that
-`GET /.cratis/availability/model` reports: two bits per entry (`01` on, `10` off), sent as
-`v1.<manifestVersion>.<base64url>`. Behind AuthProxy, Lens posts the value to `POST /.cratis/availability-overrides`,
-and AuthProxy keeps it for your account; directly, Lens sends it as `x-cratis-availability-overrides`. **Reset** clears
-the overrides. An application that changes its audiences or parts changes its manifest version, and drops overrides
-encoded against the old one rather than failing the request: switch them again.
-
-An application on an Arc version without per-request overrides reports no manifest, and Lens shows the switches without
-letting you change them.
+Outside Development, production always runs as declared, and availability overrides are possible only inside a rehearsal
+that allows them for you (`AllowsOverrides`, with the permission `Narrow` or `Widen`). Open **Availability** to switch
+audiences, modules, features and slices on or off for your browser. What you may switch, and how the switches reach the
+application, is described in [Availability](../Availability/index.md).
