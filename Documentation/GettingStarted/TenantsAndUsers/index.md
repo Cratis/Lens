@@ -37,7 +37,7 @@ A saved change to either selection triggers a header-rule update, then clearing 
 
 Lens offers only what the host lets you switch. Where the user is fixed (in production, or behind AuthProxy), the
 **Active user** selector is hidden, and a disabled tenant selector says why; see
-[Rehearsals and Availability](../Rehearsals/index.md#why-a-switch-is-unavailable).
+[Rehearsals](../Rehearsals/index.md#why-a-switch-is-unavailable).
 
 Lens applies identity and tenant headers to matching XMLHttpRequest traffic. With an app page hostname available, the rules match that initiating hostname; otherwise they match the configured backend host. This is not a promise that every request carries the selected context. See the [project README](../../../README.md) for how Lens rewrites requests at the network boundary.
 
@@ -59,10 +59,10 @@ Use the Context view to choose who and which tenant to work as; use Settings to 
 
 ### Context — the active user and tenant
 
-![Lens Context tab showing the active user, Alice Developer, and the active
-tenant, ACME Corporation](images/lens-context.png)
+![Lens Context tab showing the active user, Alice Developer, the active tenant, ACME Corporation, and the
+rehearsal, Production](images/lens-context.png)
 
-The **Context** tab shows the active user and tenant for this browser profile. Its dropdowns use the merged roster; the summary beneath them lets you check the current selection before repeating a task.
+The **Context** tab shows the active user and tenant for this browser profile. Its dropdowns use the merged roster; the summary beneath them lets you check the current selection before repeating a task. The **Rehearsal** selector appears when the application allows switching rehearsals; see [Rehearsals](../Rehearsals/index.md).
 
 ### Settings — the roster, tagged by source
 
@@ -73,6 +73,8 @@ Priya Singh, each tagged Arc](images/lens-settings-users.png)
 each tagged Arc](images/lens-settings-tenants.png)
 
 In **Settings**, the `Arc` badge identifies a discovered entry, and the green `Active` badge marks the selected row. Arc entries are read-only in Lens: use the eye icon to inspect one. Use the `+` to add a custom entry; locally added entries can be edited or deleted without changing the backend's providers.
+
+The **Headers** tab beside Users and Tenants lists the headers Lens sends along with the selected user and tenant; see [Headers](../Headers/index.md).
 
 To fetch the backend roster again, keep your development app active and use the refresh icon beside **Users** or **Tenants**. A failed fetch keeps the previous Arc entries, so an unchanged list does not prove the refresh succeeded. A successful empty response removes those Arc entries; custom entries remain.
 
