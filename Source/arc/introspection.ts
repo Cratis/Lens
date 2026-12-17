@@ -122,16 +122,28 @@ async function fetchIntrospection<T extends IntrospectionMetadataBase>(baseUrl: 
     return await response.json() as T[];
 }
 
-export async function fetchCommands(baseUrl: string): Promise<CommandMetadata[]> {
-    return await fetchIntrospection<CommandMetadata>(baseUrl, '/.cratis/commands');
-}
-
-export async function fetchQueries(baseUrl: string): Promise<QueryMetadata[]> {
-    return await fetchIntrospection<QueryMetadata>(baseUrl, '/.cratis/queries');
-}
+type CommandWire = CommandMetadata & { payloadSchema?: unknown };
+type QueryWire = QueryMetadata & { argumentsSchema?: unknown };
 
 function isObjectLike(value: unknown): value is object {
     return Boolean(value) && typeof value === 'object';
+}
+
+function isSchemaObject(value: unknown): value is JsonSchema {
+    return isObjectLike(value) && !Array.isArray(value);
+}
+
+// Arc publishes the schema as payloadSchema (commands) or argumentsSchema (queries); expose it as schema.
+function withSchema<T extends { schema?: JsonSchema }>(item: T, candidate: unknown): T {
+    return isSchemaObject(candidate) ? { ...item, schema: candidate } : item;
+}
+
+export async function fetchCommands(baseUrl: string): Promise<CommandMetadata[]> {
+    return (await fetchIntrospection<CommandWire>(baseUrl, '/.cratis/commands')).map(_ => withSchema(_, _.payloadSchema));
+}
+
+export async function fetchQueries(baseUrl: string): Promise<QueryMetadata[]> {
+    return (await fetchIntrospection<QueryWire>(baseUrl, '/.cratis/queries')).map(_ => withSchema(_, _.argumentsSchema));
 }
 
 async function fetchSchemaCandidate(endpoint: string): Promise<JsonSchema | undefined> {

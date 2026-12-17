@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it } from 'vitest';
-import { fetchCommands, fetchQueries, JsonSchema, tryResolveSchema } from '../introspection';
+import { CommandMetadata, fetchCommands, fetchQueries, JsonSchema, QueryMetadata, tryResolveSchema } from '../introspection';
 
 const originalFetch = globalThis.fetch;
 let urls: string[];
@@ -125,6 +125,73 @@ describe('when resolving a schema', () => {
 
         it('should return undefined', () => {
             (result === undefined).should.be.true;
+        });
+    });
+});
+
+describe('when normalizing discovered schemas', () => {
+    const payloadSchema = { type: 'object', properties: { id: { type: 'string' } } };
+    let commands: CommandMetadata[];
+    let queries: QueryMetadata[];
+
+    describe('and a command carries a payload schema', () => {
+        beforeEach(async () => {
+            install(() => json([{ name: 'A', type: 'T', payloadSchema }]));
+            commands = await fetchCommands('http://host');
+        });
+
+        it('should expose it as the schema', () => {
+            commands[0].schema!.should.deep.equal(payloadSchema);
+        });
+
+        it('should make only the discovery request', () => {
+            urls.should.deep.equal(['http://host/.cratis/commands']);
+        });
+    });
+
+    describe('and a query carries an arguments schema', () => {
+        const argumentsSchema = { type: 'object', properties: { term: { type: 'string' } } };
+
+        beforeEach(async () => {
+            install(() => json([{ name: 'Q', type: 'T', argumentsSchema }]));
+            queries = await fetchQueries('http://host');
+        });
+
+        it('should expose it as the schema', () => {
+            queries[0].schema!.should.deep.equal(argumentsSchema);
+        });
+    });
+
+    describe('and a command carries an empty object schema', () => {
+        beforeEach(async () => {
+            install(() => json([{ name: 'A', type: 'T', payloadSchema: { type: 'object', properties: {} } }]));
+            commands = await fetchCommands('http://host');
+        });
+
+        it('should keep it as the schema', () => {
+            commands[0].schema!.should.deep.equal({ type: 'object', properties: {} });
+        });
+    });
+
+    describe('and the payload schema is not an object', () => {
+        beforeEach(async () => {
+            install(() => json([{ name: 'A', type: 'T', payloadSchema: true }]));
+            commands = await fetchCommands('http://host');
+        });
+
+        it('should leave the schema unset', () => {
+            (commands[0].schema === undefined).should.be.true;
+        });
+    });
+
+    describe('and the item has no payload schema', () => {
+        beforeEach(async () => {
+            install(() => json([{ name: 'A', type: 'T' }]));
+            commands = await fetchCommands('http://host');
+        });
+
+        it('should leave the schema unset', () => {
+            (commands[0].schema === undefined).should.be.true;
         });
     });
 });
