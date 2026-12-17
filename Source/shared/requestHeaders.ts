@@ -115,18 +115,32 @@ export function buildRehearsalHeaders(settings: ExtensionSettings): Record<strin
     };
 }
 
-export function buildContextRequestHeaders(settings: ExtensionSettings | null): Record<string, string> {
+function isTrustedPageOrigin(targetUrl: string, pageOrigin: string | null): boolean {
+    return pageOrigin !== null && pageOrigin !== 'null' && originOf(targetUrl) === pageOrigin;
+}
+
+export function buildContextRequestOptions(
+    settings: ExtensionSettings | null,
+    targetUrl: string,
+    pageOrigin: string | null): { headers: Record<string, string>; redirect?: RequestRedirect } {
     if (!settings) {
-        return {};
+        return { headers: {} };
     }
 
     const user = settings.users.find(_ => _.id === settings.activeUserId);
     const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
 
+    // Saved headers can contain credentials. Trust only the page origin, and do not follow redirects with them.
+    const additionalHeaders = isTrustedPageOrigin(targetUrl, pageOrigin) ? buildAdditionalHeaders(settings) : {};
+    const rehearsalHeaders = buildRehearsalHeaders(settings);
+    const hasSavedHeaders = Object.keys(additionalHeaders).some(name => !Object.prototype.hasOwnProperty.call(rehearsalHeaders, name));
     return {
-        ...(user && !settings.replaceIdentityHeaders ? buildIdentityHeaders(user) : {}),
-        ...(tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {}),
-        ...buildAdditionalHeaders(settings),
-        ...buildRehearsalHeaders(settings),
+        headers: {
+            ...(user && !settings.replaceIdentityHeaders ? buildIdentityHeaders(user) : {}),
+            ...(tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {}),
+            ...additionalHeaders,
+            ...rehearsalHeaders,
+        },
+        ...(hasSavedHeaders ? { redirect: 'error' } : {}),
     };
 }

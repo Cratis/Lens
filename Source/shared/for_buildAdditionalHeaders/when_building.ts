@@ -1,6 +1,8 @@
 import { describe, it } from 'vitest';
 import { aTenant, aUser, settingsWith } from '../../testing/chromeStub';
-import { buildAdditionalHeaders, buildContextRequestHeaders } from '../requestHeaders';
+import { buildAdditionalHeaders, buildContextRequestOptions } from '../requestHeaders';
+
+const PAGE_ORIGIN = 'https://app.test';
 
 const base = {
     users: [aUser({ id: 'u-1', name: 'Ada', claims: [{ type: 'org_id', value: 'org-7' }] })],
@@ -40,7 +42,7 @@ describe('when the backend supplies the identity headers', () => {
         replaceIdentityHeaders: true,
         headers: [{ name: 'authorization', value: 'Bearer dev-{user.id}', description: '', source: 'arc' }],
     });
-    const headers = buildContextRequestHeaders(settings);
+    const headers = buildContextRequestOptions(settings, PAGE_ORIGIN, PAGE_ORIGIN).headers;
 
     it('should not send the Microsoft identity headers', () => {
         Object.keys(headers).filter(_ => _.startsWith('X-MS-CLIENT-PRINCIPAL')).should.have.length(0);
@@ -53,7 +55,7 @@ describe('when the backend supplies the identity headers', () => {
 });
 
 describe('when the backend does not supply identity headers', () => {
-    const headers = buildContextRequestHeaders(settingsWith(base));
+    const headers = buildContextRequestOptions(settingsWith(base), PAGE_ORIGIN, PAGE_ORIGIN).headers;
 
     it('should send the Microsoft identity headers', () => {
         headers['X-MS-CLIENT-PRINCIPAL-ID'].should.equal('u-1');
@@ -61,7 +63,7 @@ describe('when the backend does not supply identity headers', () => {
 });
 
 describe('when the backend does not select the tenant by a header', () => {
-    const headers = buildContextRequestHeaders(settingsWith({ ...base, tenantHeaderName: '' }));
+    const headers = buildContextRequestOptions(settingsWith({ ...base, tenantHeaderName: '' }), PAGE_ORIGIN, PAGE_ORIGIN).headers;
 
     it('should not send a tenant header', () => {
         Object.keys(headers).should.not.include('x-cratis-tenant-id');

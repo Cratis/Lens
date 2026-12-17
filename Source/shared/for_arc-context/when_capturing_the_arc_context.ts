@@ -67,11 +67,12 @@ describe('when the tab has no id', () => {
 });
 
 describe('when the script returns a detection result', () => {
-    it('should turn it into a snapshot', async () => {
-        const result = { isArcApplication: true, baseUrl: 'https://api.test', pageOrigin: 'https://app.test', configuration: { a: 1 }, detectionMethod: 'context' };
+    it('should preserve the API address but take the page origin from the tab', async () => {
+        const result = { isArcApplication: true, baseUrl: 'https://api.test', pageOrigin: 'https://api.test', configuration: { a: 1 }, detectionMethod: 'context' };
         install({ id: 7, url: 'https://app.test/' }, async () => [{ result }]);
         withoutTime(await captureArcContextForActiveTab()).should.deep.equal({
             ...result,
+            pageOrigin: 'https://app.test',
             diagnostics: {
                 selectedTabId: 7, selectedTabUrl: 'https://app.test/', tabSelectionStrategy: 'active-last-focused',
                 executeScriptStatus: 'success', errorMessage: null,
@@ -128,10 +129,11 @@ describe('when the script fails', () => {
 describe('when the page has no arc context but its origin serves the arc discovery routes', () => {
     it('should find the application by probing the origin', async () => {
         serve({ '/.cratis/commands': [] });
-        install({ id: 7, url: 'https://portal.test/settings' }, async () => [{ result: { isArcApplication: false, baseUrl: null, pageOrigin: 'https://portal.test', configuration: null, detectionMethod: 'path-fallback' } }]);
+        install({ id: 7, url: 'https://portal.test/settings' }, async () => [{ result: { isArcApplication: false, baseUrl: null, pageOrigin: 'https://api.test', configuration: null, detectionMethod: 'path-fallback' } }]);
         const snapshot = await captureArcContextForActiveTab();
         snapshot.isArcApplication.should.be.true;
         snapshot.baseUrl!.should.equal('https://portal.test');
+        snapshot.pageOrigin!.should.equal('https://portal.test');
         snapshot.detectionMethod!.should.equal('probe');
         snapshot.diagnostics!.executeScriptStatus.should.equal('success');
     });

@@ -24,6 +24,24 @@ function buildUrlFilter(settings: ExtensionSettings): string | null {
     }
 }
 
+function getHttpUrl(baseUrl: string): URL | null {
+    try {
+        const url = new URL(baseUrl);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+    } catch {
+        return null;
+    }
+}
+
+function narrowRehearsalRequestCondition(
+    { urlFilter: _urlFilter, ...requestScope }: chrome.declarativeNetRequest.RuleCondition,
+    apiUrl: URL): chrome.declarativeNetRequest.RuleCondition {
+    // Match the WebSocket handshake as well as HTTP, without allowing a different host or port.
+    const schemes = apiUrl.protocol === 'https:' ? 'https|wss' : 'http|ws';
+    const host = apiUrl.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return { ...requestScope, regexFilter: `^(${schemes})://${host}/` };
+}
+
 function getHost(url: string): string | null {
     try {
         return new URL(url).hostname;
@@ -76,6 +94,17 @@ export function buildDocumentCondition(settings: ExtensionSettings): chrome.decl
     }
 }
 
+function narrowRehearsalDocumentCondition(
+    settings: ExtensionSettings,
+    documentCondition: chrome.declarativeNetRequest.RuleCondition | null,
+    apiUrl: URL): chrome.declarativeNetRequest.RuleCondition | null {
+    // Never extend the page navigation rule to an API on a different origin.
+    const pageUrl = getHttpUrl(settings.arcPageOrigin || settings.arcBaseUrl);
+    return documentCondition && pageUrl?.origin === apiUrl.origin
+        ? { ...documentCondition, urlFilter: `|${apiUrl.origin}/` }
+        : null;
+}
+
 function toModifyHeadersRule(
     id: number,
     headers: Record<string, string>,
@@ -108,10 +137,14 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
     const documentCondition = buildDocumentCondition(settings);
     const rules: chrome.declarativeNetRequest.Rule[] = [];
     const documentRules: chrome.declarativeNetRequest.Rule[] = [];
-    const add = (id: number, headers: Record<string, string>) => {
-        rules.push(toModifyHeadersRule(id, headers, condition));
-        if (documentCondition) {
-            documentRules.push(toModifyHeadersRule(id + DOCUMENT_RULE_OFFSET, headers, documentCondition));
+    const add = (
+        id: number,
+        headers: Record<string, string>,
+        requestCondition = condition,
+        navigationCondition = documentCondition) => {
+        rules.push(toModifyHeadersRule(id, headers, requestCondition));
+        if (navigationCondition) {
+            documentRules.push(toModifyHeadersRule(id + DOCUMENT_RULE_OFFSET, headers, navigationCondition));
         }
     };
     const user = settings.users.find(_ => _.id === settings.activeUserId);
@@ -132,8 +165,13 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
     }
 
     const rehearsalHeaders = buildRehearsalHeaders(settings);
-    if (Object.keys(rehearsalHeaders).length > 0) {
-        add(RULE_REHEARSAL_HEADERS, rehearsalHeaders);
+    const apiUrl = getHttpUrl(settings.arcBaseUrl);
+    if (apiUrl && Object.keys(rehearsalHeaders).length > 0) {
+        add(
+            RULE_REHEARSAL_HEADERS,
+            rehearsalHeaders,
+            narrowRehearsalRequestCondition(condition, apiUrl),
+            narrowRehearsalDocumentCondition(settings, documentCondition, apiUrl));
     }
 
     return [...rules, ...documentRules];

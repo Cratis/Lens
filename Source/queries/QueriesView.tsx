@@ -16,18 +16,19 @@ import { findNodeByKey } from '../arc/tree';
 import { QueryResultPanel } from './QueryResultPanel';
 import { parseQueryResult, QueryExecutionViewModel } from './queryExecution';
 import { buildResolvedUrl, extractPathParams } from './queryRoute';
-import { buildContextRequestHeaders } from '../shared/requestHeaders';
+import { buildContextRequestOptions } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 
 interface Props {
     arcBaseUrl: string;
+    pageOrigin: string | null;
     settings: ExtensionSettings | null;
     persistedExpandedKeys: Record<string, boolean>;
     persistedSelectedKey: string;
     onNavigationChanged: (expandedKeys: Record<string, boolean>, selectedKey: string) => void;
 }
 
-export function QueriesView({ arcBaseUrl, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
+export function QueriesView({ arcBaseUrl, pageOrigin, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
     const [queries, setQueries] = useState<QueryMetadata[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -157,10 +158,8 @@ export function QueriesView({ arcBaseUrl, settings, persistedExpandedKeys, persi
         setResult(null);
         try {
             const response = await fetch(endpoint, {
+                ...buildContextRequestOptions(settings, endpoint, pageOrigin),
                 method: 'GET',
-                headers: {
-                    ...buildContextRequestHeaders(settings),
-                },
             });
             const contentType = response.headers.get('content-type') ?? '';
             const raw = contentType.includes('application/json')

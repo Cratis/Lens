@@ -38,11 +38,11 @@ function getOrigin(url: string | undefined): string | null {
     }
 }
 
-function toSnapshot(result: ArcContextDetectionResult, diagnostics: ArcContextDiagnostics): ArcContextSnapshot {
+function toSnapshot(result: ArcContextDetectionResult, pageOrigin: string | null, diagnostics: ArcContextDiagnostics): ArcContextSnapshot {
     return {
         isArcApplication: result.isArcApplication,
         baseUrl: result.baseUrl,
-        pageOrigin: result.pageOrigin,
+        pageOrigin,
         configuration: result.configuration,
         detectionMethod: result.detectionMethod,
         diagnostics,
@@ -315,7 +315,8 @@ export async function captureArcContextForActiveTab(): Promise<ArcContextSnapsho
             detectionMethod: result.detectionMethod,
         });
 
-        return await probeWhenNotDetected(toSnapshot(result, diagnostics));
+        // The page can influence the injected result. Use the browser's tab URL for the origin.
+        return await probeWhenNotDetected(toSnapshot(result, pageOrigin, diagnostics));
     } catch (error) {
         diagnostics.executeScriptStatus = 'error';
         diagnostics.errorMessage = error instanceof Error ? error.message : String(error);

@@ -39,13 +39,14 @@ function join(baseUrl: string, path: string): string {
     return `${baseUrl.replace(/\/$/, '')}${path}`;
 }
 
-export function directTransport(baseUrl: string, headers: Record<string, string> = {}): ArcTransport {
+export function directTransport(baseUrl: string, headers: Record<string, string> = {}, redirect?: RequestRedirect): ArcTransport {
     return {
         behindProxy: false,
         async request(path, init = {}) {
             const hasBody = init.body !== undefined;
             const response = await fetch(join(baseUrl, path), {
                 method: init.method ?? 'GET',
+                redirect,
                 headers: hasBody ? { ...headers, 'Content-Type': 'application/json' } : headers,
                 body: hasBody ? JSON.stringify(init.body) : undefined,
             });

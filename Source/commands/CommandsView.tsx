@@ -5,7 +5,7 @@ import { Message } from 'primereact/message';
 import { Tree, TreeExpandedKeysType } from 'primereact/tree';
 import { TreeNode } from 'primereact/treenode';
 import { ARC_CONTEXT_UNAVAILABLE_MESSAGE } from '../arc/constants';
-import { buildContextRequestHeaders } from '../shared/requestHeaders';
+import { buildContextRequestOptions } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 import {
     buildNamespaceTree,
@@ -21,13 +21,14 @@ import { CommandExecutionViewModel, parseCommandExecution } from './commandExecu
 
 interface Props {
     arcBaseUrl: string;
+    pageOrigin: string | null;
     settings: ExtensionSettings | null;
     persistedExpandedKeys: Record<string, boolean>;
     persistedSelectedKey: string;
     onNavigationChanged: (expandedKeys: Record<string, boolean>, selectedKey: string) => void;
 }
 
-export function CommandsView({ arcBaseUrl, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
+export function CommandsView({ arcBaseUrl, pageOrigin, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
     const [commands, setCommands] = useState<CommandMetadata[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -157,11 +158,13 @@ export function CommandsView({ arcBaseUrl, settings, persistedExpandedKeys, pers
         setExecuting(true);
         setResult(null);
         try {
+            const options = buildContextRequestOptions(settings, endpoint, pageOrigin);
             const response = await fetch(endpoint, {
+                ...options,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    ...buildContextRequestHeaders(settings),
+                    ...options.headers,
                 },
                 body: JSON.stringify(body),
             });
