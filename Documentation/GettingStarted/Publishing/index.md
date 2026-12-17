@@ -11,7 +11,7 @@ separates the release decision, shared build and store-specific jobs:
 1. Runs the release step through `cratis/release-action@v1`.
 2. Builds the extension in `Source/` with Yarn on Node.js 23 when the release decision requests publishing.
 3. Uploads `Source/dist/` as the shared build artifact.
-4. Starts the Chrome, Edge, Firefox, and Safari publish jobs only for a publish decision that is not a prerelease. Check each job's result separately; starting a job is not a published store listing.
+4. Starts the Chrome publish job only for a publish decision that is not a prerelease. The Edge, Firefox, and Safari publish jobs are disabled in the workflow (`if: false`) and do not run until those stores are re-enabled. Check the job's result; starting a job is not a published store listing.
 
 The workflow starts manually through `workflow_dispatch`, or automatically on a push to `main` that changes files under `Source/`. It does not run once for every closed pull request. Runs are grouped by workflow and ref and configured to queue rather than replace an in-flight run.
 
@@ -126,6 +126,8 @@ How to get them:
 
 ### Microsoft Edge Add-ons
 
+> **Inactive:** the Edge publish job is disabled in the workflow. These secrets are not used by releases until it is re-enabled.
+
 - `EDGE_PRODUCT_ID`
 - `EDGE_CLIENT_ID`
 - `EDGE_CLIENT_SECRET`
@@ -178,6 +180,8 @@ How to get them:
 
 ### Firefox Add-ons
 
+> **Inactive:** the Firefox publish job is disabled in the workflow. These secrets are not used by releases until it is re-enabled.
+
 - `FIREFOX_API_KEY`
 - `FIREFOX_API_SECRET`
 
@@ -203,6 +207,8 @@ How to get them:
      so save them immediately
 
 ### Safari
+
+> **Inactive:** the Safari publish job is disabled in the workflow. These secrets are not used by releases until it is re-enabled.
 
 - `APPLE_SIGNING_IDENTITY`
 - `APPLE_TEAM_ID`
@@ -283,8 +289,8 @@ write permissions for releases.
 
 The build job uses:
 
-- `ubuntu-latest` for release, build, Chrome, Edge, and Firefox
-- `macos-latest` for Safari
+- `ubuntu-latest` for release, build, and Chrome
+- `macos-latest` for Safari (inactive while its job is disabled)
 - Node.js `23.x`
 - Yarn in `Source/` (pinned via `.yarnrc.yml` + the committed release binary)
 
@@ -295,14 +301,14 @@ The build job rewrites `Source/manifest.json` from the release step's version ou
 The build job uploads `Source/dist/` as an artifact named
 `extension-dist`.
 
-The store-specific jobs then package that artifact like this:
+The Chrome job packages that artifact like this; the other store jobs are inactive until re-enabled and would package it as described after the Chrome entry:
 
 - Chrome downloads to `dist/` and zips the contents into
   `extension-chrome.zip`
-- Edge downloads to `dist/` and zips the contents into `extension-edge.zip`
-- Firefox downloads to `Source/dist/` and signs the unpacked folder with
+- Inactive: Edge downloads to `dist/` and zips the contents into `extension-edge.zip`
+- Inactive: Firefox downloads to `Source/dist/` and signs the unpacked folder with
   `web-ext`
-- Safari downloads to `Source/dist/` and converts that folder into an Xcode
+- Inactive: Safari downloads to `Source/dist/` and converts that folder into an Xcode
   Safari extension project
 
 The store jobs prepare the shared built artifact; they do not repeat the extension build. Inspect the downloaded folder and the archive's manifest location when diagnosing a packaging failure. Safari also reads the repository's export options file and needs its signing assets, so `Source/dist/` alone is not a complete Safari release setup.
@@ -311,7 +317,7 @@ For a local archive, run `yarn build-package` from the Source directory. The rep
 
 ## 7. Run a release
 
-Manual dispatch is a release action, not a read-only packaging check. A non-prerelease publish decision starts all four store jobs after the build; a prerelease skips those jobs but can still run the release and build steps. Complete the readiness checks below before starting a run:
+Manual dispatch is a release action, not a read-only packaging check. A non-prerelease publish decision starts the Chrome job after the build (the other store jobs are disabled); a prerelease skips it but can still run the release and build steps. Complete the readiness checks below before starting a run:
 
 To publish manually:
 
@@ -321,13 +327,13 @@ To publish manually:
 4. Provide `release-notes`.
 5. Start the workflow.
 
-After starting a run, inspect the release job's publish decision, prerelease flag and reason, then the build artifact and each store job's result. The build requires a publish decision; the store jobs also require a non-prerelease. Use the job outcomes to distinguish a deliberately skipped store publish from a failed upload or missing signing setup.
+After starting a run, inspect the release job's publish decision, prerelease flag and reason, then the build artifact and the Chrome job's result. The build requires a publish decision; the Chrome job also requires a non-prerelease. Use the job outcomes to distinguish a deliberately skipped store publish from a failed upload or missing signing setup.
 
 ## 8. Recommended setup checklist
 
 - Complete the account-ownership checklist and secret entry before a store release; confirm publish rights, not just read access.
 - Validate `yarn build` locally from `Source/` and inspect the artifact/version used by the workflow.
-- Resolve Safari runner signing/key provisioning before a non-prerelease run; the workflow does not supply that installation procedure.
+- Resolve Safari runner signing/key provisioning only when the Safari job is re-enabled; the workflow does not supply that installation procedure.
 - If you choose a prerelease first, use it to inspect the release/build path and shared artifact. Store jobs are skipped, so this does not test their credentials, signing or upload steps.
 - Start a non-prerelease only when you intend the store jobs to run, then inspect each result rather than treating build success as publication.
 

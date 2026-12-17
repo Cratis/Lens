@@ -420,7 +420,10 @@ function mergeContext(settings: ExtensionSettings, sources: ArcDevelopmentSource
         return { headers: custom, tenantHeaderName: settings.tenantHeaderName, replaceIdentityHeaders: false };
     }
 
-    const arc: HeaderEntry[] = sources.context.headers.map(fetched => {
+    // A header the developer saved under the same name (in any case) wins: no second row that would silently replace it.
+    const customNames = new Set(custom.map(_ => _.name.trim().toLowerCase()));
+    const declared = sources.context.headers.filter(_ => !customNames.has(_.name.trim().toLowerCase()));
+    const arc: HeaderEntry[] = declared.map(fetched => {
         const previous = settings.headers.find(_ => _.source === 'arc' && _.name.toLowerCase() === fetched.name.toLowerCase());
         const overridden = previous !== undefined && previous.defaultValue !== undefined && previous.value !== previous.defaultValue;
 
