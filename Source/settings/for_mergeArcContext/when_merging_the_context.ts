@@ -104,3 +104,17 @@ describe('when reading the context failed', () => {
         merged.replaceIdentityHeaders.should.equal(true);
     });
 });
+
+describe('when the backend declares a header the developer already saved, in a different case', () => {
+    const before = settingsWith({ headers: [{ name: 'X-Client-Id', value: 'mine', description: '', source: 'custom' }] });
+    const merged = mergeArcSourcedSettings(before, sources({ context }));
+
+    it('should keep only the developer\'s row for that name', () => {
+        merged.headers.filter(_ => _.name.toLowerCase() === 'x-client-id').should.have.length(1);
+    });
+
+    it('should send the developer\'s value', () => {
+        buildAdditionalHeaders(merged)['X-Client-Id'].should.equal('mine');
+        Object.keys(buildAdditionalHeaders(merged)).should.not.include('x-client-id');
+    });
+});
