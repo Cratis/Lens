@@ -308,7 +308,12 @@ function isUnavailable(response: TransportResponse): boolean {
 }
 
 export async function fetchStructure(transport: ArcTransport): Promise<ApplicationStructure> {
-    return normalizeStructure(readJson(await transport.request(STRUCTURE_ENDPOINT), 'read the application structure'));
+    const response = await transport.request(STRUCTURE_ENDPOINT);
+    if (isUnavailable(response)) {
+        throw new AvailabilityToolsUnavailableError();
+    }
+
+    return normalizeStructure(readJson(response, 'read the application structure'));
 }
 
 export async function fetchAvailabilityModel(transport: ArcTransport): Promise<AvailabilityModel> {
@@ -318,6 +323,18 @@ export async function fetchAvailabilityModel(transport: ArcTransport): Promise<A
     }
 
     return normalizeModel(readJson(response, 'read the availability model'));
+}
+
+// Reads both discovery routes and reports one outcome whatever order they answer in: a real failure (server error,
+// network) wins over missing tools, so it is never hidden behind the friendlier message.
+export async function loadAvailability(transport: ArcTransport): Promise<{ structure: ApplicationStructure; model: AvailabilityModel }> {
+    const [structure, model] = await Promise.allSettled([fetchStructure(transport), fetchAvailabilityModel(transport)]);
+    if (structure.status === 'fulfilled' && model.status === 'fulfilled') {
+        return { structure: structure.value, model: model.value };
+    }
+
+    const failures = [structure, model].flatMap(_ => (_.status === 'rejected' ? [_.reason as unknown] : []));
+    throw failures.find(_ => !(_ instanceof AvailabilityToolsUnavailableError)) ?? failures[0];
 }
 
 // Behind AuthProxy: AuthProxy confirms the permission with the application and keeps the value for this browser.

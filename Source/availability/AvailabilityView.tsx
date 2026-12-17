@@ -13,8 +13,7 @@ import {
     buildStructureTree,
     countOverrides,
     effectivePathSwitch,
-    fetchAvailabilityModel,
-    fetchStructure,
+    loadAvailability,
     NO_OVERRIDES,
     pathSwitch,
     StructureNodeData,
@@ -121,10 +120,7 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
         setError(null);
         setToolsUnavailable(false);
         try {
-            const [loadedStructure, model] = await Promise.all([
-                fetchStructure(connection.transport),
-                fetchAvailabilityModel(connection.transport),
-            ]);
+            const { structure: loadedStructure, model } = await loadAvailability(connection.transport);
             setStructure(loadedStructure);
             setAudiences(model.audiences);
             setManifest({ manifestVersion: model.manifestVersion, entries: model.entries });
