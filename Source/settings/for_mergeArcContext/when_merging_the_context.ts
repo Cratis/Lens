@@ -1,5 +1,6 @@
 import { describe, it } from 'vitest';
 import { settingsWith } from '../../testing/chromeStub';
+import { buildAdditionalHeaders } from '../../shared/requestHeaders';
 import { ArcDevelopmentSources, mergeArcSourcedSettings } from '../arcDevelopmentSources';
 
 function sources(overrides: Partial<ArcDevelopmentSources>): ArcDevelopmentSources {
