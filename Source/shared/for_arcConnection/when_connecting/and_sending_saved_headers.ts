@@ -22,7 +22,7 @@ async function connect(baseUrl: string, pageOrigin: string | null) {
             { name: 'x-from-arc', value: additionalHeaders['x-from-arc'], description: '', source: 'arc' },
         ],
     }));
-    return host.requests.find(_ => _.url === `${baseUrl}/.cratis/me`)!.headers;
+    return host.requests.find(_ => _.url === `${baseUrl}/.cratis/me`)!;
 }
 
 afterEach(() => {
@@ -31,8 +31,10 @@ afterEach(() => {
 });
 
 describe('when reaching Arc on the page origin', () => {
-    it.each([PAGE_ORIGIN, `${PAGE_ORIGIN}:443/api`])('should send the additional headers to %s', async baseUrl => {
-        (await connect(baseUrl, PAGE_ORIGIN)).should.include(additionalHeaders);
+    it.each([PAGE_ORIGIN, `${PAGE_ORIGIN}:443/api`])('should send the additional headers to %s without following redirects', async baseUrl => {
+        const request = await connect(baseUrl, PAGE_ORIGIN);
+        request.headers.should.include(additionalHeaders);
+        request.redirect.should.equal('error');
     });
 });
 
@@ -43,8 +45,9 @@ describe('when reaching Arc without a matching page origin', () => {
         ['https://app.example.com.other.test', PAGE_ORIGIN],
         [PAGE_ORIGIN, null],
     ])('should send only the Lens context, not saved additional headers, to %s from %s', async (baseUrl, pageOrigin) => {
-        const headers = await connect(baseUrl, pageOrigin);
-        headers.should.include({ 'X-MS-CLIENT-PRINCIPAL-ID': 'user-1', 'x-cratis-tenant-id': 'tenant-1' });
-        Object.keys(headers).filter(_ => _ in additionalHeaders).should.be.empty;
+        const request = await connect(baseUrl, pageOrigin);
+        request.headers.should.include({ 'X-MS-CLIENT-PRINCIPAL-ID': 'user-1', 'x-cratis-tenant-id': 'tenant-1' });
+        Object.keys(request.headers).filter(_ => _ in additionalHeaders).should.be.empty;
+        request.redirect.should.equal('follow');
     });
 });

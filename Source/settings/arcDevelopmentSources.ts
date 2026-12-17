@@ -44,6 +44,7 @@ export interface ArcTenantSources {
 
 export interface ArcSourceRequestOptions {
     headers?: Record<string, string>;
+    redirect?: RequestRedirect;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -146,6 +147,7 @@ async function fetchJson(baseUrl: string, path: string, options: ArcSourceReques
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
+        ...(options.redirect ? { redirect: options.redirect } : {}),
         headers: {
             Accept: 'application/json',
             ...(options.headers ?? {}),

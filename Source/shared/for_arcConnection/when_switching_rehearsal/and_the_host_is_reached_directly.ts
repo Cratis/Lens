@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import { settingsWith, uninstallChromeStub } from '../../../testing/chromeStub';
-import { buildContextRequestHeaders } from '../../requestHeaders';
+import { buildContextRequestOptions } from '../../requestHeaders';
 import { ExtensionSettings } from '../../types';
 import { connectToArc, switchRehearsal } from '../../arcConnection';
 import { aHost, aSnapshot, Host, PAGE_ORIGIN, restoreFetch } from '../given/a_host';
@@ -29,7 +29,7 @@ describe('when switching rehearsal and the host is reached directly', () => {
     });
 
     it('should keep the rehearsal for the page origin', () => result.directSelections.should.deep.equal({ [PAGE_ORIGIN]: { rehearsal: 'Staging', availabilityOverrides: '' } }));
-    it('should send it as the rehearsal header from then on', () => buildContextRequestHeaders(result, ARC, PAGE_ORIGIN)['x-cratis-rehearsal'].should.equal('Staging'));
+    it('should send it as the rehearsal header from then on', () => buildContextRequestOptions(result, ARC, PAGE_ORIGIN).headers['x-cratis-rehearsal'].should.equal('Staging'));
     it('should not ask the host for anything', () => host.requests.length.should.equal(requestsBefore));
     it('should leave the reload to the service worker, once the rules are in place', () => host.chrome.reloadedTabs.should.deep.equal([]));
 });
@@ -54,5 +54,5 @@ describe('when switching back to production and the host is reached directly', (
     });
 
     it('should forget the selection', () => result.directSelections.should.deep.equal({}));
-    it('should no longer send the rehearsal header', () => ('x-cratis-rehearsal' in buildContextRequestHeaders(result, ARC, PAGE_ORIGIN)).should.be.false);
+    it('should no longer send the rehearsal header', () => ('x-cratis-rehearsal' in buildContextRequestOptions(result, ARC, PAGE_ORIGIN).headers).should.be.false);
 });

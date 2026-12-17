@@ -5,7 +5,7 @@ import { Message } from 'primereact/message';
 import { Tree, TreeExpandedKeysType } from 'primereact/tree';
 import { TreeNode } from 'primereact/treenode';
 import { ARC_CONTEXT_UNAVAILABLE_MESSAGE } from '../arc/constants';
-import { buildContextRequestHeaders } from '../shared/requestHeaders';
+import { buildContextRequestOptions } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 import {
     buildNamespaceTree,
@@ -158,11 +158,13 @@ export function CommandsView({ arcBaseUrl, pageOrigin, settings, persistedExpand
         setExecuting(true);
         setResult(null);
         try {
+            const options = buildContextRequestOptions(settings, endpoint, pageOrigin);
             const response = await fetch(endpoint, {
+                ...options,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    ...buildContextRequestHeaders(settings, endpoint, pageOrigin),
+                    ...options.headers,
                 },
                 body: JSON.stringify(body),
             });

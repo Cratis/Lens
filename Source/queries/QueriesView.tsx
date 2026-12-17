@@ -16,7 +16,7 @@ import { findNodeByKey } from '../arc/tree';
 import { QueryResultPanel } from './QueryResultPanel';
 import { parseQueryResult, QueryExecutionViewModel } from './queryExecution';
 import { buildResolvedUrl, extractPathParams } from './queryRoute';
-import { buildContextRequestHeaders } from '../shared/requestHeaders';
+import { buildContextRequestOptions } from '../shared/requestHeaders';
 import { ExtensionSettings } from '../shared/types';
 
 interface Props {
@@ -158,10 +158,8 @@ export function QueriesView({ arcBaseUrl, pageOrigin, settings, persistedExpande
         setResult(null);
         try {
             const response = await fetch(endpoint, {
+                ...buildContextRequestOptions(settings, endpoint, pageOrigin),
                 method: 'GET',
-                headers: {
-                    ...buildContextRequestHeaders(settings, endpoint, pageOrigin),
-                },
             });
             const contentType = response.headers.get('content-type') ?? '';
             const raw = contentType.includes('application/json')

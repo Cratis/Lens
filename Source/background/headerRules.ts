@@ -24,14 +24,22 @@ function buildUrlFilter(settings: ExtensionSettings): string | null {
     }
 }
 
-function buildRehearsalUrlFilter(baseUrl: string): string | null {
+function getHttpUrl(baseUrl: string): URL | null {
     try {
-        const { origin, protocol } = new URL(baseUrl);
-        // Anchor the full origin, including any non-default port, instead of matching a host suffix.
-        return protocol === 'http:' || protocol === 'https:' ? `|${origin}/` : null;
+        const url = new URL(baseUrl);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
     } catch {
         return null;
     }
+}
+
+function narrowRehearsalRequestCondition(
+    { urlFilter: _urlFilter, ...requestScope }: chrome.declarativeNetRequest.RuleCondition,
+    apiUrl: URL): chrome.declarativeNetRequest.RuleCondition {
+    // Match the WebSocket handshake as well as HTTP, without allowing a different host or port.
+    const schemes = apiUrl.protocol === 'https:' ? 'https|wss' : 'http|ws';
+    const host = apiUrl.host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return { ...requestScope, regexFilter: `^(${schemes})://${host}/` };
 }
 
 function getHost(url: string): string | null {
@@ -89,11 +97,11 @@ export function buildDocumentCondition(settings: ExtensionSettings): chrome.decl
 function narrowRehearsalDocumentCondition(
     settings: ExtensionSettings,
     documentCondition: chrome.declarativeNetRequest.RuleCondition | null,
-    rehearsalUrlFilter: string): chrome.declarativeNetRequest.RuleCondition | null {
+    apiUrl: URL): chrome.declarativeNetRequest.RuleCondition | null {
     // Never extend the page navigation rule to an API on a different origin.
-    const pageUrlFilter = buildRehearsalUrlFilter(settings.arcPageOrigin || settings.arcBaseUrl);
-    return documentCondition && pageUrlFilter === rehearsalUrlFilter
-        ? { ...documentCondition, urlFilter: rehearsalUrlFilter }
+    const pageUrl = getHttpUrl(settings.arcPageOrigin || settings.arcBaseUrl);
+    return documentCondition && pageUrl?.origin === apiUrl.origin
+        ? { ...documentCondition, urlFilter: `|${apiUrl.origin}/` }
         : null;
 }
 
@@ -157,13 +165,13 @@ export function buildHeaderRules(settings: ExtensionSettings): chrome.declarativ
     }
 
     const rehearsalHeaders = buildRehearsalHeaders(settings);
-    const rehearsalUrlFilter = buildRehearsalUrlFilter(settings.arcBaseUrl);
-    if (rehearsalUrlFilter && Object.keys(rehearsalHeaders).length > 0) {
+    const apiUrl = getHttpUrl(settings.arcBaseUrl);
+    if (apiUrl && Object.keys(rehearsalHeaders).length > 0) {
         add(
             RULE_REHEARSAL_HEADERS,
             rehearsalHeaders,
-            { ...condition, urlFilter: rehearsalUrlFilter },
-            narrowRehearsalDocumentCondition(settings, documentCondition, rehearsalUrlFilter));
+            narrowRehearsalRequestCondition(condition, apiUrl),
+            narrowRehearsalDocumentCondition(settings, documentCondition, apiUrl));
     }
 
     return [...rules, ...documentRules];

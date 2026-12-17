@@ -16,7 +16,7 @@ import {
 import { ArcTransport, directTransport, pageTransport, TransportResponse } from '../arc/transport';
 import { resolveBestTabForArcCapture } from './activeTab';
 import { ArcContextSnapshot } from './arc-context';
-import { buildContextRequestHeaders, getDirectSelection, withDirectSelection } from './requestHeaders';
+import { buildContextRequestOptions, getDirectSelection, withDirectSelection } from './requestHeaders';
 import { ExtensionSettings } from './types';
 import { recordProxyRehearsal } from './watermarks';
 
@@ -63,8 +63,10 @@ export async function connectToArc(snapshot: ArcContextSnapshot, settings: Exten
 
     const inPage = tabId !== null && pageOrigin ? pageTransport(tabId, pageOrigin) : null;
     const proxy = inPage ? parseProxySwitching(await attempt(() => inPage.request(PROXY_SWITCHING_ENDPOINT))) : null;
-    const connectDirectly = (requestSettings: ExtensionSettings) =>
-        directTransport(baseUrl, buildContextRequestHeaders(requestSettings, baseUrl, pageOrigin));
+    const connectDirectly = (requestSettings: ExtensionSettings) => {
+        const { headers, redirect } = buildContextRequestOptions(requestSettings, baseUrl, pageOrigin);
+        return directTransport(baseUrl, headers, redirect);
+    };
     const transport = proxy && inPage ? inPage : connectDirectly(settings);
 
     if (inPage && pageOrigin) {

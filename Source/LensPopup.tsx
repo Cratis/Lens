@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from 'primereact/button';
 import { Tooltip } from 'primereact/tooltip';
 import { JsonSchema } from './arc/introspection';
-import { buildContextRequestHeaders } from './shared/requestHeaders';
+import { buildContextRequestOptions } from './shared/requestHeaders';
 import { ExtensionSettings } from './shared/types';
 import {
     DEFAULT_NAVIGATION_STATE,
@@ -156,9 +156,8 @@ export function LensPopup() {
         }
 
         try {
-            const sources = await fetchArcDevelopmentSources(snapshot.baseUrl, {
-                headers: buildContextRequestHeaders(currentSettings, snapshot.baseUrl, snapshot.pageOrigin),
-            });
+            const options = buildContextRequestOptions(currentSettings, snapshot.baseUrl, snapshot.pageOrigin);
+            const sources = await fetchArcDevelopmentSources(snapshot.baseUrl, options);
             if (sources.identityDetailsSchema) {
                 setIdentityDetailsSchema(sources.identityDetailsSchema);
             }
@@ -249,9 +248,8 @@ export function LensPopup() {
                 return;
             }
 
-            const sources = await fetchArcUsers(freshSnapshot.baseUrl, {
-                headers: buildContextRequestHeaders(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin),
-            });
+            const options = buildContextRequestOptions(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin);
+            const sources = await fetchArcUsers(freshSnapshot.baseUrl, options);
             if (sources.identityDetailsSchema) {
                 setIdentityDetailsSchema(sources.identityDetailsSchema);
             }
@@ -299,9 +297,8 @@ export function LensPopup() {
                 return;
             }
 
-            const tenantSources = await fetchArcTenants(freshSnapshot.baseUrl, {
-                headers: buildContextRequestHeaders(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin),
-            });
+            const options = buildContextRequestOptions(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin);
+            const tenantSources = await fetchArcTenants(freshSnapshot.baseUrl, options);
             const mergedSettings = mergeArcTenants(settings, tenantSources);
             console.info('[Lens][Settings] Tenants refresh merged', {
                 baseUrl: freshSnapshot.baseUrl,

@@ -59,8 +59,8 @@ edge](images/lens-rehearsal-watermark.png)
 expired or refused selection removes the watermark too.
 
 The selection belongs to the page origin where you made it. Lens's browser rules send the rehearsal and override
-headers only to that application's Arc API origin (scheme, host, and port). If Lens does not know the Arc API origin,
-it installs neither rule.
+headers only to that application's Arc API origin (scheme, host, and port), including its corresponding WebSocket
+connection. If Lens does not know the Arc API origin, it installs neither rule.
 
 ## Why a switch is unavailable
 

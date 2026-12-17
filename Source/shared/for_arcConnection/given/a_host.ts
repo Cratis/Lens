@@ -8,6 +8,7 @@ export interface HostRequest {
     url: string;
     method: string;
     headers: Record<string, string>;
+    redirect: RequestRedirect;
     body: unknown;
 }
 
@@ -39,6 +40,7 @@ export function aHost(routes: Record<string, Route>): Host {
             url,
             method: init.method ?? 'GET',
             headers: (init.headers ?? {}) as Record<string, string>,
+            redirect: init.redirect ?? 'follow',
             body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
         };
         host.requests.push(request);

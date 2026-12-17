@@ -54,7 +54,7 @@ describe('when fetching users and tenants from a host', () => {
             }
             return json({ properties: { a: {} } });
         });
-        result = await fetchArcDevelopmentSources('http://host/', { headers: { 'X-A': 'b' } });
+        result = await fetchArcDevelopmentSources('http://host/', { headers: { 'X-A': 'b' }, redirect: 'error' });
     });
     afterEach(restore);
 
@@ -63,10 +63,12 @@ describe('when fetching users and tenants from a host', () => {
             'http://host/.cratis/context', 'http://host/.cratis/identity-details/schema', 'http://host/.cratis/tenants', 'http://host/.cratis/users']);
     });
 
-    it('should send the headers with the request options', () => {
-        requests[0].init!.should.deep.equal({
-            method: 'GET', credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json', 'X-A': 'b' },
-        });
+    it('should send the headers and honor the redirect policy on every request', () => {
+        for (const request of requests) {
+            request.init!.should.deep.equal({
+                method: 'GET', credentials: 'include', cache: 'no-store', headers: { Accept: 'application/json', 'X-A': 'b' }, redirect: 'error',
+            });
+        }
     });
 
     it('should map users that have a user id', () => {
