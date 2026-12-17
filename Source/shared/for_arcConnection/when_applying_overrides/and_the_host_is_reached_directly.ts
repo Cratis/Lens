@@ -29,6 +29,6 @@ describe('when applying overrides on a Development host reached directly', () =>
     });
 
     it('should keep the v1 bitset for this browser only', () => applied.settings.directSelections[PAGE_ORIGIN].availabilityOverrides.should.equal('v1.69cd5d8b63aa83f5.gQ'));
-    it('should send it as the overrides header from then on', () => buildContextRequestHeaders(applied.settings)['x-cratis-availability-overrides'].should.equal('v1.69cd5d8b63aa83f5.gQ'));
+    it('should send it as the overrides header from then on', () => buildContextRequestHeaders(applied.settings, ARC, PAGE_ORIGIN)['x-cratis-availability-overrides'].should.equal('v1.69cd5d8b63aa83f5.gQ'));
     it('should not change anything on the host', () => host.requests.length.should.equal(requestsBefore));
 });

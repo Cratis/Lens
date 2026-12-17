@@ -21,13 +21,14 @@ import { CommandExecutionViewModel, parseCommandExecution } from './commandExecu
 
 interface Props {
     arcBaseUrl: string;
+    pageOrigin: string | null;
     settings: ExtensionSettings | null;
     persistedExpandedKeys: Record<string, boolean>;
     persistedSelectedKey: string;
     onNavigationChanged: (expandedKeys: Record<string, boolean>, selectedKey: string) => void;
 }
 
-export function CommandsView({ arcBaseUrl, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
+export function CommandsView({ arcBaseUrl, pageOrigin, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
     const [commands, setCommands] = useState<CommandMetadata[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -161,7 +162,7 @@ export function CommandsView({ arcBaseUrl, settings, persistedExpandedKeys, pers
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    ...buildContextRequestHeaders(settings),
+                    ...buildContextRequestHeaders(settings, endpoint, pageOrigin),
                 },
                 body: JSON.stringify(body),
             });

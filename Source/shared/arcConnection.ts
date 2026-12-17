@@ -53,17 +53,19 @@ async function attempt(request: () => Promise<TransportResponse>): Promise<Trans
  * what the application lets this caller switch at `/.cratis/me`.
  */
 export async function connectToArc(snapshot: ArcContextSnapshot, settings: ExtensionSettings): Promise<ArcConnection | null> {
-    if (!snapshot.isArcApplication || !snapshot.baseUrl) {
+    const { baseUrl, pageOrigin } = snapshot;
+    if (!snapshot.isArcApplication || !baseUrl) {
         return null;
     }
 
     const { tab } = await resolveBestTabForArcCapture();
-    const pageOrigin = snapshot.pageOrigin;
     const tabId = tab?.id !== undefined && pageOrigin && originOf(tab.url) === pageOrigin ? tab.id : null;
 
     const inPage = tabId !== null && pageOrigin ? pageTransport(tabId, pageOrigin) : null;
     const proxy = inPage ? parseProxySwitching(await attempt(() => inPage.request(PROXY_SWITCHING_ENDPOINT))) : null;
-    const transport = proxy && inPage ? inPage : directTransport(snapshot.baseUrl, buildContextRequestHeaders(settings));
+    const connectDirectly = (requestSettings: ExtensionSettings) =>
+        directTransport(baseUrl, buildContextRequestHeaders(requestSettings, baseUrl, pageOrigin));
+    const transport = proxy && inPage ? inPage : connectDirectly(settings);
 
     if (inPage && pageOrigin) {
         await recordProxyRehearsal(pageOrigin, proxy ? proxy.currentRehearsal : undefined);
@@ -72,7 +74,7 @@ export async function connectToArc(snapshot: ArcContextSnapshot, settings: Exten
     const me = await attempt(() => transport.request(ME_ENDPOINT));
     const application = proxy
         ? applicationBehindProxy(proxy, transport, me)
-        : await applicationReachedDirectly(snapshot.baseUrl, settings, transport, me);
+        : await applicationReachedDirectly(connectDirectly, settings, transport, me);
 
     const connection: ArcConnection = { transport: application.transport, tabId, pageOrigin, status: application.status, rehearsals: [] };
     await listRehearsals(connection, application.switching);
@@ -97,14 +99,14 @@ function applicationBehindProxy(proxy: ProxySwitching, transport: ArcTransport, 
  * production, so the user can leave the rehearsal or pick another.
  */
 async function applicationReachedDirectly(
-    baseUrl: string,
+    connectDirectly: (settings: ExtensionSettings) => ArcTransport,
     settings: ExtensionSettings,
     transport: ArcTransport,
     me: TransportResponse | null): Promise<Application> {
     const selected = getDirectSelection(settings).rehearsal || null;
     const refusal = me?.status === 403 ? readRefusal(me.body) : undefined;
     if (selected !== null && refusal !== undefined) {
-        const inProduction = directTransport(baseUrl, buildContextRequestHeaders(withDirectSelection(settings, { rehearsal: '' })));
+        const inProduction = connectDirectly(withDirectSelection(settings, { rehearsal: '' }));
         const switching = parseArcSwitching(await attempt(() => inProduction.request(ME_ENDPOINT)));
         return { transport: inProduction, switching, status: withRefusedRehearsal(resolveSwitching(null, switching), selected, refusal) };
     }

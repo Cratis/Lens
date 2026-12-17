@@ -21,13 +21,14 @@ import { ExtensionSettings } from '../shared/types';
 
 interface Props {
     arcBaseUrl: string;
+    pageOrigin: string | null;
     settings: ExtensionSettings | null;
     persistedExpandedKeys: Record<string, boolean>;
     persistedSelectedKey: string;
     onNavigationChanged: (expandedKeys: Record<string, boolean>, selectedKey: string) => void;
 }
 
-export function QueriesView({ arcBaseUrl, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
+export function QueriesView({ arcBaseUrl, pageOrigin, settings, persistedExpandedKeys, persistedSelectedKey, onNavigationChanged }: Props) {
     const [queries, setQueries] = useState<QueryMetadata[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -159,7 +160,7 @@ export function QueriesView({ arcBaseUrl, settings, persistedExpandedKeys, persi
             const response = await fetch(endpoint, {
                 method: 'GET',
                 headers: {
-                    ...buildContextRequestHeaders(settings),
+                    ...buildContextRequestHeaders(settings, endpoint, pageOrigin),
                 },
             });
             const contentType = response.headers.get('content-type') ?? '';

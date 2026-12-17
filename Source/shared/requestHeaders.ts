@@ -115,7 +115,10 @@ export function buildRehearsalHeaders(settings: ExtensionSettings): Record<strin
     };
 }
 
-export function buildContextRequestHeaders(settings: ExtensionSettings | null): Record<string, string> {
+export function buildContextRequestHeaders(
+    settings: ExtensionSettings | null,
+    targetUrl: string,
+    pageOrigin: string | null): Record<string, string> {
     if (!settings) {
         return {};
     }
@@ -123,10 +126,12 @@ export function buildContextRequestHeaders(settings: ExtensionSettings | null): 
     const user = settings.users.find(_ => _.id === settings.activeUserId);
     const tenant = settings.tenants.find(_ => _.id === settings.activeTenantId);
 
+    // Saved headers can contain credentials. The detected API address is not a trust anchor.
+    const sendAdditional = pageOrigin !== null && pageOrigin !== 'null' && originOf(targetUrl) === pageOrigin;
     return {
         ...(user && !settings.replaceIdentityHeaders ? buildIdentityHeaders(user) : {}),
         ...(tenant ? buildTenantHeaders(tenant, settings.tenantHeaderName) : {}),
-        ...buildAdditionalHeaders(settings),
+        ...(sendAdditional ? buildAdditionalHeaders(settings) : {}),
         ...buildRehearsalHeaders(settings),
     };
 }

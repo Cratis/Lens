@@ -58,9 +58,9 @@ edge](images/lens-rehearsal-watermark.png)
  Behind AuthProxy, the page asks AuthProxy for the current rehearsal each time it loads, so an
 expired or refused selection removes the watermark too.
 
-A rehearsal chosen for one application is never sent to another: the selection belongs to the origin it was made on.
-An application refuses a request in a rehearsal it does not declare with `403`, so this keeps a rehearsal from one
-application from breaking the next one you open.
+The selection belongs to the page origin where you made it. Lens's browser rules send the rehearsal and override
+headers only to that application's Arc API origin (scheme, host, and port). If Lens does not know the Arc API origin,
+it installs neither rule.
 
 ## Why a switch is unavailable
 

@@ -11,7 +11,7 @@ describe('when a user and tenant are active', () => {
             tenants: [aTenant()],
             activeUserId: 'user-1',
             activeTenantId: 'tenant-1',
-        }));
+        }), 'https://api.test', 'https://app.test');
     });
 
     it('should carry the identity and the tenancy', () => {
@@ -33,7 +33,7 @@ describe('when a user carries no roles', () => {
         const headers = buildContextRequestHeaders(settingsWith({
             users: [aUser({ roles: [] })],
             activeUserId: 'user-1',
-        }));
+        }), 'https://api.test', null);
         principal = JSON.parse(atob(headers['X-MS-CLIENT-PRINCIPAL']));
     });
 
@@ -44,12 +44,12 @@ describe('when a user carries no roles', () => {
 
 describe('when there are no settings at all', () => {
     it('should produce no headers', () => {
-        Object.keys(buildContextRequestHeaders(null)).should.have.lengthOf(0);
+        Object.keys(buildContextRequestHeaders(null, 'https://api.test', null)).should.have.lengthOf(0);
     });
 });
 
 describe('when nothing is selected', () => {
     it('should produce no headers', () => {
-        Object.keys(buildContextRequestHeaders(settingsWith())).should.have.lengthOf(0);
+        Object.keys(buildContextRequestHeaders(settingsWith(), 'https://api.test', null)).should.have.lengthOf(0);
     });
 });

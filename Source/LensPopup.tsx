@@ -157,7 +157,7 @@ export function LensPopup() {
 
         try {
             const sources = await fetchArcDevelopmentSources(snapshot.baseUrl, {
-                headers: buildContextRequestHeaders(currentSettings),
+                headers: buildContextRequestHeaders(currentSettings, snapshot.baseUrl, snapshot.pageOrigin),
             });
             if (sources.identityDetailsSchema) {
                 setIdentityDetailsSchema(sources.identityDetailsSchema);
@@ -250,7 +250,7 @@ export function LensPopup() {
             }
 
             const sources = await fetchArcUsers(freshSnapshot.baseUrl, {
-                headers: buildContextRequestHeaders(settings),
+                headers: buildContextRequestHeaders(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin),
             });
             if (sources.identityDetailsSchema) {
                 setIdentityDetailsSchema(sources.identityDetailsSchema);
@@ -300,7 +300,7 @@ export function LensPopup() {
             }
 
             const tenantSources = await fetchArcTenants(freshSnapshot.baseUrl, {
-                headers: buildContextRequestHeaders(settings),
+                headers: buildContextRequestHeaders(settings, freshSnapshot.baseUrl, freshSnapshot.pageOrigin),
             });
             const mergedSettings = mergeArcTenants(settings, tenantSources);
             console.info('[Lens][Settings] Tenants refresh merged', {
@@ -432,6 +432,7 @@ export function LensPopup() {
                     {resolvedActiveTab === 'commands' && hasArcContext && (
                         <CommandsView
                             arcBaseUrl={arcBaseUrl}
+                            pageOrigin={arcContext?.pageOrigin ?? null}
                             settings={settings}
                             persistedExpandedKeys={commandsExpandedKeys}
                             persistedSelectedKey={commandsSelectedKey}
@@ -449,6 +450,7 @@ export function LensPopup() {
                     {resolvedActiveTab === 'queries' && hasArcContext && (
                         <QueriesView
                             arcBaseUrl={arcBaseUrl}
+                            pageOrigin={arcContext?.pageOrigin ?? null}
                             settings={settings}
                             persistedExpandedKeys={queriesExpandedKeys}
                             persistedSelectedKey={queriesSelectedKey}
