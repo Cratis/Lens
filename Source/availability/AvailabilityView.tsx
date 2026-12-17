@@ -21,6 +21,7 @@ import {
     withAudienceSwitch,
     withPathSwitch,
 } from '../arc/availability';
+import { createLoadGuard } from './loadGuard';
 import { allowedSwitches, OverrideManifest } from '../arc/overrideEncoding';
 import { applyOverrides, ArcConnection } from '../shared/arcConnection';
 import { ExtensionSettings } from '../shared/types';
@@ -104,6 +105,8 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
     const current = useRef<AvailabilityOverrides>(NO_OVERRIDES);
     // The settings each queued switch builds on: the last one saved, not the one the switch was clicked with.
     const latestSettings = useRef(settings);
+    // Refreshes can finish in any order: only the newest counts, and none replaces what the user changed meanwhile.
+    const loadGuard = useRef(createLoadGuard());
 
     useEffect(() => {
         latestSettings.current = settings;
@@ -112,7 +115,9 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
     const treeNodes = useMemo<TreeNode[]>(() => buildStructureTree(structure), [structure]);
 
     const load = useCallback(async () => {
+        const ticket = loadGuard.current.begin();
         if (!connection) {
+            setLoading(false);
             return;
         }
 
@@ -121,12 +126,22 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
         setToolsUnavailable(false);
         try {
             const { structure: loadedStructure, model } = await loadAvailability(connection.transport);
+            if (!ticket.isCurrent()) {
+                return;
+            }
+
             setStructure(loadedStructure);
             setAudiences(model.audiences);
             setManifest({ manifestVersion: model.manifestVersion, entries: model.entries });
-            current.current = model.overrides;
-            setOverrides(model.overrides);
+            if (!ticket.editedSince()) {
+                current.current = model.overrides;
+                setOverrides(model.overrides);
+            }
         } catch (loadError) {
+            if (!ticket.isCurrent()) {
+                return;
+            }
+
             if (loadError instanceof AvailabilityToolsUnavailableError) {
                 setToolsUnavailable(true);
             } else {
@@ -136,7 +151,9 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
             setAudiences([]);
             setManifest(NO_MANIFEST);
         } finally {
-            setLoading(false);
+            if (ticket.isCurrent()) {
+                setLoading(false);
+            }
         }
     }, [connection]);
 
@@ -159,6 +176,7 @@ export function AvailabilityView({ connection, settings, onChange }: Props) {
             return;
         }
 
+        loadGuard.current.noteEdit();
         const next = change(current.current);
         const previous = current.current;
         current.current = next;
